@@ -1,3 +1,4 @@
+import {enterDemo} from '../environment.js'
 import { useState } from 'react'
 
 export default function Login({ onLogin }) {
@@ -22,6 +23,7 @@ export default function Login({ onLogin }) {
     <label>PIN personal<input type="password" inputMode="numeric" maxLength={6} value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,'').slice(0,6))} required autoComplete="off" /></label>
     {error && <p className="error" role="alert">{error}</p>}
     <button type="submit" disabled={busy}>{busy ? 'Ingresando…' : 'Ingresar'}</button>
+  <button type="button" className="secundario" onClick={enterDemo}>Probar sin guardar · Demo</button>
   <p className="win-login-note">WIN PADEL CLUB · Gestión</p>
   </form></main>
 }

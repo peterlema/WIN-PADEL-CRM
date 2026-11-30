@@ -1,3 +1,4 @@
+import {sessionStore} from '../environment.js'
 import {moneyInputValue,parseMoneyInput} from '../money.js'
 import MoneyInput from '../components/MoneyInput.jsx'
 import {useEffect,useMemo,useRef,useState} from 'react'
@@ -15,7 +16,7 @@ const api=(action,p={})=>callApi('calendar.'+action,p)
 const PX=1.5
 const defaults={GRID_OPEN_MIN:480,GRID_CLOSE_MIN:1500,BOOKING_DEFAULT_DURATION:90}
 const uuid=()=>crypto.randomUUID()
-const initialFocus=()=>{try{return JSON.parse(sessionStorage.getItem('win_calendar_focus')||'null')}catch{return null}}
+const initialFocus=()=>{try{return JSON.parse(sessionStore.getItem('win_calendar_focus')||'null')}catch{return null}}
 
 function DayGrid({date,rows,settings,moveSettings,allowMove,now,onCreate,onOpen,onMove,onReject,disabled,scrollRef}){
  const first=Number(settings.GRID_OPEN_MIN),last=Number(settings.GRID_CLOSE_MIN),position=currentPosition(date,now)
@@ -63,9 +64,10 @@ export default function Calendario(){
  const fail=e=>{if(e.status===401)clearToken();setError(e.message||String(e));setTimeout(()=>{if(!draft&&!detail)message.current?.focus()},10)}
  useEffect(()=>{callApi('me').then(r=>setUser(r.user)).catch(fail);const timer=setInterval(()=>setNow(new Date()),15000);return()=>clearInterval(timer)},[])
  useEffect(()=>{let alive=true;setLoading(true);const run=++epoch.current
-  Promise.all([api('range',{start,end}),api('pending'),callApi('cash.state').catch(()=>({shift:null}))]).then(([r,p,s])=>{if(alive&&run===epoch.current){setView(r);setPending(p.rows||[]);setShift(s.shift||null);setDetail(current=>current?(r.rows.find(b=>b.id===current.id)||current):null);const focus=initialFocus();if(focus){const target=r.rows.find(x=>x.id===focus.id);if(target){setDetail(target);sessionStorage.removeItem('win_calendar_focus')}}}}).catch(e=>alive&&fail(e)).finally(()=>alive&&setLoading(false))
+  Promise.all([api('range',{start,end}),api('pending'),callApi('cash.state').catch(()=>({shift:null}))]).then(([r,p,s])=>{if(alive&&run===epoch.current){setView(r);setPending(p.rows||[]);setShift(s.shift||null);setDetail(current=>current?(r.rows.find(b=>b.id===current.id)||current):null);const focus=initialFocus();if(focus){const target=r.rows.find(x=>x.id===focus.id);if(target){setDetail(target);sessionStore.removeItem('win_calendar_focus')}}}}).catch(e=>alive&&fail(e)).finally(()=>alive&&setLoading(false))
   return()=>{alive=false}
  },[start,end,refresh])
+ useEffect(()=>{if(!writable||loading)return;const kind=sessionStore.getItem('win_calendar_create');if(!['ABONO','RESERVA','CLASE'].includes(kind))return;sessionStore.removeItem('win_calendar_create');create('C4','08:00',today(),kind==='ABONO',kind==='CLASE'?'CLASE':'RESERVA')},[writable,loading])
  useEffect(()=>{if(mode!=='abonos')return;let alive=true;api('abonos').then(r=>alive&&setSeries(r.rows)).catch(fail);return()=>{alive=false}},[mode,refresh])
  useEffect(()=>{if(loading||mode!=='day'||scrolled.current===date)return;const n=currentPosition(date);if(n!=null&&scroll.current){scroll.current.scrollTop=Math.max(0,(n-settings.GRID_OPEN_MIN-60)*PX);scrolled.current=date}},[loading,date,mode,settings.GRID_OPEN_MIN])
  useEffect(()=>{if(!draft?.kind)return;let alive=true;const timer=setTimeout(()=>api('quote',{id:draft.id,date:draft.date,kind:draft.kind,duration:Number(draft.duration),teacherId:draft.teacherId,lesson:{...draft.lesson,...Object.fromEntries(['gross','teacherPay','winAmount'].filter(k=>draft.lesson[k]!==''&&draft.lesson[k]!=null).map(k=>[k,parseMoneyInput(draft.lesson[k])]))}}).then(r=>{if(!alive)return;setQuote(r);if(draft.kind==='RESERVA'&&!draft.priceDirty){const suggested=draft.priceMethod==='CASH'?r.cash:r.transfer;setDraft(d=>d&&({...d,price:moneyInputValue(suggested)}))}}).catch(e=>alive&&setQuote({error:e.message})),180);return()=>{alive=false;clearTimeout(timer)}},[draft?.date,draft?.kind,draft?.duration,draft?.teacherId,draft?.priceMethod,draft?.priceDirty,JSON.stringify(draft?.lesson)])

@@ -1,11 +1,13 @@
+import {isDemo,sessionStore} from './environment.js'
 const API_URL = import.meta.env.VITE_WIN_API_URL || 'https://cqvoherekzntmhyzdidj.supabase.co/functions/v1/win-api'
 const TOKEN_KEY = 'win_session_token'
 
-export const readToken = () => sessionStorage.getItem(TOKEN_KEY)
-export const saveToken = (value) => sessionStorage.setItem(TOKEN_KEY, value)
-export const clearToken = () => sessionStorage.removeItem(TOKEN_KEY)
+export const readToken = () => sessionStore.getItem(TOKEN_KEY)
+export const saveToken = (value) => sessionStore.setItem(TOKEN_KEY, value)
+export const clearToken = () => sessionStore.removeItem(TOKEN_KEY)
 
 export async function callApi(action, data = {}, token = readToken()) {
+  if (isDemo) return (await import('./demo/database.js')).demoCall(action,data,token)
   const headers = { 'Content-Type': 'application/json' }
   if (token) headers.Authorization = 'Bearer ' + token
   let response
