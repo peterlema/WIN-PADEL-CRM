@@ -17,13 +17,14 @@ revoke all on public.win_reception_requests from public,anon,authenticated;
 grant select,insert,update on public.win_reception_requests to service_role;
 
 create or replace function public.win_reception_api(p_token text,p_action text,p jsonb default '{}') returns jsonb language plpgsql set search_path='' as $$
-#variable_conflict use_variable
+#variable_conflict use_column
 declare actor uuid;role_ text;req uuid;cached public.win_ops_requests;request_ public.win_reception_requests;
  b public.win_court_bookings;o public.win_ops_records;m public.win_cash_movements;teacher uuid;d1 date;d2 date;
  result jsonb;classes_ jsonb;receipts_ jsonb;before_ jsonb;lesson_ jsonb;economics jsonb;patch jsonb;reason text;kind_ text;new_id uuid;paid numeric;
 begin
  actor=public.win_ops_actor(p_token);select role into role_ from public.win_pin_session(p_token);
  if p_action='teacher.history' then
+  perform public.win_calendar_actor(p_token);
   teacher=nullif(p->>'teacherId','')::uuid;d1=(p->>'start')::date;d2=(p->>'end')::date;
   if teacher is null or not exists(select 1 from public.win_coaches where id=teacher) then raise exception 'COACH_INVALID';end if;
   if d1 is null or d2 is null or d2<d1 or d2>d1+366 then raise exception 'PERIOD_INVALID';end if;
@@ -35,7 +36,7 @@ begin
   where a.teacher_id=teacher and o.status='ACTIVE' and a.activity_date between d1 and d2;
   return jsonb_build_object('classes',classes_,'receipts',receipts_,'balance',public.win_ops_balance(teacher));
  elsif p_action='requests' then
-  return jsonb_build_object('rows',coalesce((select jsonb_agg(to_jsonb(r)||jsonb_build_object('author',a.display_name,'decidedBy',d.display_name) order by r.created_at desc)
+  return jsonb_build_object('rows',coalesce((select jsonb_agg((to_jsonb(r)-'snapshot')||jsonb_build_object('author',a.display_name,'decidedBy',d.display_name) order by r.created_at desc)
    from public.win_reception_requests r join win_auth.login_accounts a on a.id=r.actor_id left join win_auth.login_accounts d on d.id=r.decided_by
    where (coalesce(p->>'status','PENDING')='ALL' or r.status=coalesce(p->>'status','PENDING'))),'[]'));
  elsif p_action='request.candidates' then
@@ -50,6 +51,8 @@ begin
     and not exists(select 1 from public.win_reception_requests r where r.linked_movement_id=m.id and r.status='APPROVED')
    order by m.occurred_at desc limit 100)x),'[]'));
  end if;
+ if not public.win_can_access(actor,'CASH','CREATE') then raise exception 'NOT_AUTHORIZED';end if;
+ if length(p::text)>32768 then raise exception 'RECEPTION_REQUEST_INVALID';end if;
  req=nullif(p->>'requestId','')::uuid;if req is null then raise exception 'REQUEST_REQUIRED';end if;
  reason=btrim(coalesce(p->>'reason',''));if length(reason) not between 5 and 400 then raise exception 'REASON_REQUIRED';end if;
  perform pg_catalog.pg_advisory_xact_lock(438011,2);

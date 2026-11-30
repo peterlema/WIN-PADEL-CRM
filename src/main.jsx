@@ -64,6 +64,7 @@ function Raiz() {
   const enConfig = ruta === 'config'
   const enRecepcion = false
   async function salir() {
+    if(DEMO){leaveDemo();return}
     try { await callApi('logout') } catch { /* la sesión local se cierra igual */ }
     clearToken(); setToken(null); window.location.hash = RAIZ
   }

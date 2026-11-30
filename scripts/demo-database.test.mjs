@@ -5,9 +5,11 @@ import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist'
 import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto'
 import {initializeDemo} from '../src/demo/schema.js'
 import {rpcFor} from '../src/demo/rpcRoute.js'
+process.on('uncaughtException',e=>{console.error('DEMO_FAILURE',e.message,e.code,e.where||'');console.error(e.stack?.split('\n').slice(0,8).join('\n'));process.exit(1)})
 const source=path=>readFileSync(new URL('../supabase/'+path,import.meta.url),'utf8')
 const db=new PGlite({extensions:{btree_gist,pgcrypto}})
 await initializeDemo(db,source)
+await db.exec(source('operations/reception-parity.sql'))
 const uuid=()=>crypto.randomUUID(),admin='a'.repeat(64),rec='b'.repeat(64),bar='c'.repeat(64)
 const sql=async(s,p=[])=>(await db.query(s,p)).rows[0]?.v
 const call=async(action,p={},token=admin)=>{
@@ -78,6 +80,18 @@ await call('ops.request.decide',{requestId:uuid(),id:omitted.id,approve:true,rea
 assert.deepEqual(await sql("select jsonb_agg(to_jsonb(m) order by id) v from public.win_cash_movements m"),moneyBefore)
 assert.equal(await sql("select has_table_privilege('anon','public.win_reception_requests','select') v"),false)
 assert.equal(await sql("select has_function_privilege('anon','public.win_reception_api(text,text,jsonb)','execute') v"),false)
+const rendition={requestId:uuid(),shiftId:shift,type:'RENDICION',teacherId:teacher.id,date:day,cash:7000,transfer:3000,allocations:[{date:yesterday,amount:10000}],receipts:[{reference:'demo-comprobante',amount:3000}],note:'Rendición de prueba'}
+await call('ops.save',rendition,rec);await call('ops.save',rendition,rec)
+const teacherHistory=await call('ops.teacher.history',{teacherId:teacher.id,start:yesterday,end:day})
+assert.equal(teacherHistory.receipts.length,1);assert.equal(teacherHistory.receipts[0].paymentDate,day)
+assert.equal(Number(teacherHistory.receipts[0].allocated),10000)
+const endReception=(await call('ops.overview')).totals
+await call('ops.control',{operation:'close',requestId:uuid(),shiftId:shift,cash:Number(endReception.cashExpected),transfer:3000,count:1})
+assert.equal((await call('ops.overview')).shift,null)
+await call('ops.control',{operation:'open',requestId:uuid(),date:day,cash:Number(endReception.cashExpected)})
+const endBar=await call('bar.inventory.cash.state')
+await call('bar.inventory.cash.close',{requestId:uuid(),shiftId:endBar.shift.id,countedCash:Number(endBar.totals.cashExpected)})
+assert.equal((await call('bar.inventory.cash.state')).shift,null)
 await db.close()
 const clean=new PGlite({extensions:{btree_gist,pgcrypto}})
 await initializeDemo(clean,source)

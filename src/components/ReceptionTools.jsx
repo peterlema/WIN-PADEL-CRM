@@ -14,8 +14,8 @@ export default function ReceptionTools({user,onChanged}){
  const [requests,setRequests]=useState([]),[status,setStatus]=useState('PENDING'),[editor,setEditor]=useState(null),[review,setReview]=useState(null),[candidates,setCandidates]=useState([])
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState(''),[uncertain,setUncertain]=useState(null),[refresh,setRefresh]=useState(0)
  const request=useRef(uuid())
- useEffect(()=>{let alive=true;api('requests',{status}).then(r=>alive&&setRequests(r.rows)).catch(e=>alive&&setError(e.message));return()=>{alive=false}},[status,refresh])
- useEffect(()=>{if(!open)return;let alive=true;api('context',{date:today()}).then(r=>{if(alive){setCoaches(r.coaches);setTeacher(v=>v||r.coaches[0]?.id||'')}}).catch(e=>alive&&setError(e.message));return()=>{alive=false}},[open])
+ useEffect(()=>{let alive=true;api('requests',{status}).then(r=>alive&&setRequests(r.rows||[])).catch(e=>alive&&setError(e.message));return()=>{alive=false}},[status,refresh])
+ useEffect(()=>{if(!open)return;let alive=true;api('context',{date:today()}).then(r=>{if(alive){setCoaches(r.coaches||[]);setTeacher(v=>v||r.coaches?.[0]?.id||'')}}).catch(e=>alive&&setError(e.message));return()=>{alive=false}},[open])
  useEffect(()=>{if(!open||!teacher||!month)return;let alive=true;setReport(null);const start=month+'-01',d=new Date(start+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);d.setUTCDate(0);const end=d.toISOString().slice(0,10);api('teacher.history',{teacherId:teacher,start,end}).then(r=>alive&&setReport(r)).catch(e=>alive&&setError(e.message));return()=>{alive=false}},[open,teacher,month,refresh])
  async function write(action,p){
   if(busy||uncertain)return;setBusy(true);setError('');setSuccess('')

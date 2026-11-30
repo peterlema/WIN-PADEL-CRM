@@ -39,8 +39,8 @@ export async function initializeDemo(db,source){
  for(const file of demoSchema){try{await db.exec(await source(file))}catch(e){throw new Error('Preparación de demo: '+file+' · '+e.message)}}
  await db.exec(`insert into win_auth.login_accounts(username,display_name,role,pin_hash,enabled) values
  ('demo-admin','Administración demo','ADMIN','LOCAL_DEMO_ONLY',true),('demo-reception','Recepción demo','RECEPTION','LOCAL_DEMO_ONLY',true),('demo-bar','Bar demo','BAR','LOCAL_DEMO_ONLY',true);
- insert into auth.users(id) select id from win_auth.login_accounts;
- insert into public.win_staff(user_id,display_name,role,active)select id,display_name,role,true from win_auth.login_accounts;
+
+ insert into public.win_staff(user_id,display_name,role,active)select id,display_name,role,true from win_auth.login_accounts on conflict do nothing;
  update win_auth.login_accounts a set user_role_id=r.id from win_auth.user_roles r where r.base_role=a.role and r.builtin;
  create or replace function public.win_pin_session(p_token text) returns table(account_id uuid,display_name text,role text,expires_at timestamptz) language sql as $$
  select id,display_name,role,now()+interval '1 day' from win_auth.login_accounts where enabled and username=case p_token when repeat('a',64) then 'demo-admin' when repeat('b',64) then 'demo-reception' when repeat('c',64) then 'demo-bar' end $$;
