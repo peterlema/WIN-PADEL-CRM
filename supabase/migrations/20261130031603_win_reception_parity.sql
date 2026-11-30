@@ -38,7 +38,7 @@ begin
  elsif p_action='requests' then
   return jsonb_build_object('rows',coalesce((select jsonb_agg((to_jsonb(r)-'snapshot')||jsonb_build_object('author',a.display_name,'decidedBy',d.display_name) order by r.created_at desc)
    from public.win_reception_requests r join win_auth.login_accounts a on a.id=r.actor_id left join win_auth.login_accounts d on d.id=r.decided_by
-   where (coalesce(p->>'status','PENDING')='ALL' or r.status=coalesce(p->>'status','PENDING'))),'[]'));
+   where (r.kind<>'CLASS_CORRECTION' or public.win_can_access(actor,'COURTS','VIEW')) and (coalesce(p->>'status','PENDING')='ALL' or r.status=coalesce(p->>'status','PENDING'))),'[]'));
  elsif p_action='request.candidates' then
   if role_<>'ADMIN' then raise exception 'NOT_AUTHORIZED';end if;
   select * into request_ from public.win_reception_requests where id=(p->>'id')::uuid;
@@ -61,6 +61,7 @@ begin
  if p_action='request.create' then
   kind_=p->>'kind';patch=coalesce(p->'payload','{}');before_=null;
   if kind_='CLASS_CORRECTION' then
+   perform public.win_calendar_actor(p_token);
    if nullif(p->>'bookingId','') is not null then
     select * into b from public.win_court_bookings where id=(p->>'bookingId')::uuid and kind='CLASE' and status='CONFIRMED' for update;
     if not found then raise exception 'BOOKING_NOT_FOUND';end if;before_=to_jsonb(b);
@@ -69,13 +70,21 @@ begin
     if not found then raise exception 'OPERATION_NOT_FOUND';end if;before_=to_jsonb(o);
     b.business_date=o.activity_date;b.duration_min=o.duration_min;b.teacher_id=o.teacher_id;b.lesson=jsonb_build_object('configuredPct',o.configured_win_pct);
    end if;
-   lesson_=coalesce(patch->'lesson','{}')-'configuredPct';
+   lesson_=coalesce(patch->'lesson','{}');
+   lesson_=lesson_||jsonb_build_object('classKind',coalesce(lesson_->>'classKind','TRADICIONAL'));
+   if lesson_->>'classKind' is distinct from coalesce(b.lesson->>'classKind',o.class_kind,'TRADICIONAL') then raise exception 'RECEPTION_REQUEST_INVALID';end if;
+   lesson_=jsonb_build_object('participants',lesson_->'participants','classKind',lesson_->>'classKind','exception',true,'exceptionReason',reason,
+    'gross',case when lesson_->>'classKind'<>'PARTIDO' then public.win_ops_money(lesson_,'gross') end,
+    'teacherPay',case when lesson_->>'classKind'<>'PARTIDO' then public.win_ops_money(lesson_,'teacherPay') end,
+    'winAmount',case when lesson_->>'classKind'='PARTIDO' then public.win_ops_money(lesson_,'winAmount') end);
+   patch=jsonb_build_object('lesson',lesson_);
    if coalesce((lesson_->>'participants')::int,0) not between 1 and 4 then raise exception 'COACH_INVALID';end if;
    b.lesson=b.lesson||lesson_;
    economics=public.win_calendar_economics(b); -- validate before creating the proposal
   elsif kind_='OMITTED_RECEIPT' then
    d1=nullif(patch->>'receivedDate','')::date;paid=public.win_ops_money(patch,'amount');
    if d1 is null or d1>public.win_config_today_() or paid<=0 or coalesce(patch->>'method','') not in('CASH','TRANSFER','CARD') then raise exception 'RECEPTION_REQUEST_INVALID';end if;
+   patch=jsonb_build_object('receivedDate',d1,'amount',paid,'method',patch->>'method');
   else raise exception 'RECEPTION_REQUEST_INVALID';end if;
   insert into public.win_reception_requests(request_id,actor_id,kind,booking_id,operation_id,snapshot,payload,reason)
   values(req,actor,kind_,b.id,o.id,before_,patch,reason) returning id into new_id;
