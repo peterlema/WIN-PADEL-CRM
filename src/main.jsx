@@ -42,6 +42,7 @@ function Raiz() {
   const [hash, setHash] = useState(window.location.hash)
   const [token, setToken] = useState(readToken())
   const [rol, setRol] = useState(null)
+  const [initializationError,setInitializationError]=useState('')
   const [barAccess,setBarAccess]=useState(false)
   useEffect(() => {
     const onHash = () => {if(demoMode()!==DEMO){window.location.reload();return}setHash(window.location.hash)}
@@ -53,7 +54,7 @@ function Raiz() {
   }, [])
   useEffect(() => {
     if (!token) { setRol(null); return }
-    callApi('me').then(r => setRol(r.user.role)).catch(() => {})
+    callApi('me').then(r => setRol(r.user.role)).catch(e => {if(DEMO){console.error('Demo initialization',e.message);setInitializationError('No se pudo preparar la demo. Reiniciala para volver a intentar. Los datos reales siguen intactos.')}else{clearToken();setToken(null)}})
     callApi('bar.inventory.access').then(r=>setBarAccess(r.allowed===true)).catch(()=>setBarAccess(false))
   }, [token])
   const ruta = rutaDe(hash)
@@ -69,7 +70,7 @@ function Raiz() {
   function salirDelDemo() {
     leaveDemo()
   }
-  if (token && rol === null) return <><header className="marca"><div><h1>WIN <span>PADEL CLUB</span></h1><small>GESTIÓN · CAJA Y TURNOS</small></div></header><main className="centro"><p>Verificando sesión…</p></main><Version /></>
+  if (token && rol === null) return <><header className="marca"><div><h1>WIN <span>PADEL CLUB</span></h1><small>GESTIÓN · CAJA Y TURNOS</small></div></header><main className="centro">{DEMO?<><p>{initializationError||'Preparando demo aislada…'}</p>{initializationError&&<><button onClick={()=>window.location.reload()}>Reiniciar demo</button><button onClick={leaveDemo}>Volver al sistema real</button></>}</>:<p>Verificando sesión…</p>}</main><Version /></>
   if (token && rol === 'BAR') {
     return (
       <>

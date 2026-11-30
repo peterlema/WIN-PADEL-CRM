@@ -1,4 +1,4 @@
-export const demoMode = () => /^#\/demo(?:\/|$)/.test(window.location.hash.split('?')[0])
+export const demoMode = () => /^#\/demo(?:\/|$)/.test((window.location?.hash||'').split('?')[0])
 export const isDemo = typeof window !== 'undefined' && demoMode()
 const memory = () => {
   const values = new Map()
