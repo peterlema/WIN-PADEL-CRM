@@ -1,8 +1,10 @@
 name: Validar Administración interactiva
 on:
   push:
-    branches: [improvement/admin-reports, main]
+    branches: [improvement/admin-reports, fix/admin-storage-test, main]
     paths: ['src/**', 'scripts/admin*', 'scripts/bar-production-smoke.mjs', 'scripts/browser/admin-reports.spec.js', 'playwright.admin.config.js', '.github/workflows/admin-reports.yml']
+  pull_request:
+    paths: ['src/**', 'scripts/admin*', 'scripts/browser/admin-reports.spec.js', 'playwright.admin.config.js', '.github/workflows/admin-reports.yml']
 permissions:
   contents: read
 jobs:

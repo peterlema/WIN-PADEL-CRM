@@ -18,10 +18,11 @@ assert.equal(activityDetails(activities,{court:'C4'}).length,0)
 assert.deepEqual(availableValues(activities,'courts'),['C1','C2'])
 assert.equal(displayDate('2026-11-25'),'25/11/2026')
 
-const memory=new Map()
-globalThis.sessionStorage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)}
 const server=await createServer({server:{middlewareMode:true},appType:'custom'})
 try{
+ // Seed the component's adapter in SSR; browser persistence and demo isolation have their own checks.
+ const {sessionStore}=await server.ssrLoadModule('/src/environment.js')
+ const memory={set:(key,value)=>sessionStore.setItem(key,value)}
  const {Table,Bars}=await server.ssrLoadModule('/src/components/AdminReportUI.jsx')
  const rows=Array.from({length:5000},(_,i)=>['2026-11-25','Registro '+i,money(i+1)])
  const render=props=>renderToStaticMarkup(React.createElement(Table,props))
@@ -57,4 +58,4 @@ try{
   console.log('PASS instantánea real de sólo lectura: día y fuente histórica completa conservan los totales del servidor en tablas y agrupaciones.')
  }
  console.log('PASS Administración: filtros combinados sin mutaciones, 5.000 filas, búsqueda/orden/paginación/columnas y totales completos independientes de la vista.')
-}finally{await server.close();delete globalThis.sessionStorage}
+}finally{await server.close()}
