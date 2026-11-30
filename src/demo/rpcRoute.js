@@ -1,7 +1,9 @@
 // Same parameter mapping as win-api; only the execution destination is in-memory.
 export function rpcFor(action,data,token){
  if(action==='courts.schedule.list')return {name:'win_courts_schedule_list',params:{p_token:token}}
- if(action==='courts.receivers')return {name:'win_courts_receivers',params:{p_token:token,p_date:data.date||new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires'}).format(new Date()),p_time:data.time||'12:00'}}
+ if(action==='courts.receivers')return {name:'win_courts_receivers',params:{p_token:token}}
+ if(action==='courts.schedule.set')return {name:'win_courts_schedule_set',params:{p_token:token,p_account_id:data.accountId,p_weekday:data.weekday,p_from:data.from,p_to:data.to}}
+ if(action==='courts.schedule.delete')return {name:'win_courts_schedule_delete',params:{p_token:token,p_id:data.id}}
  const groups=[['bar.inventory.','win_bar_inventory_api',14],['bar.employee.','win_bar_employee_api',13],['users.','win_users_api',6],['calendar.','win_calendar_api',9],['ops.','win_ops_api',4]]
  if(action==='calendar.move')return {name:'win_calendar_move',params:{p_token:token,p:data}}
  for(const [prefix,name,length] of groups)if(action.startsWith(prefix))return {name,params:{p_token:token,p_action:action.slice(length),[prefix==='ops.'?'p_data':'p']:data}}

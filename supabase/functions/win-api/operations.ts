@@ -1,4 +1,5 @@
 const messages:Record<string,string>={
+ RECEPTION_REQUEST_INVALID:'Revisá la solicitud, fecha, importe y medio de cobro.',REAL_RECEIPT_REQUIRED:'Seleccioná un cobro real que coincida en importe, medio y fecha. La revisión no registra otro ingreso.',REASON_REQUIRED:'Explicá el motivo con al menos cinco caracteres.',STALE_REVISION:'La clase cambió desde la solicitud. Revisá la actividad y prepará una nueva propuesta.',
  SESSION_INVALID:'La sesión expiró. Volvé a ingresar.',NOT_AUTHORIZED:'No tenés permisos para esta operación.',
  SHIFT_NOT_OPEN:'La caja original ya está cerrada. Actualizá el estado; no se reasignó el formulario a otra caja.',SHIFT_ALREADY_OPEN:'Ya hay una caja abierta.',
  REQUEST_REQUIRED:'Falta identificar la solicitud. Actualizá la pantalla.',REQUEST_ID_REUSED:'Esta solicitud ya se utilizó con otros datos. Consultá el historial antes de repetir.',

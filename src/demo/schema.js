@@ -44,9 +44,12 @@ export async function initializeDemo(db,source){
  select id,display_name,role,now()+interval '1 day' from win_auth.login_accounts where enabled and username=case p_token when repeat('a',64) then 'demo-admin' when repeat('b',64) then 'demo-reception' when repeat('c',64) then 'demo-bar' end $$;
 `)
  await db.exec(await source('operations/manual-mode.sql'))
- await db.exec(`update public.win_products set name=case when name='Villa Manaos' then 'Agua Manaos' else name end,sale_price=2000,unit_cost=800,automatic_unit_cost=800,stock_configured=true,stock_min=5,cost_is_provisional=true;
+ await db.exec(await source('operations/reception-parity.sql'))
+ await db.exec(`update public.win_products set name=case when name='Villa Manaos' then 'Agua Manaos' else name end,sale_price=2000,unit_cost=800,automatic_unit_cost=800,stock_configured=false,stock_min=5,cost_is_provisional=true;
  insert into public.win_bar_stock_movements(product_id,quantity_change,recorded_by,kind,source_key,note,unit_cost,cost_is_provisional)
  select p.id,100,a.id,'OPENING','DEMO:'||p.id,'Existencias ficticias para practicar',800,true from public.win_products p cross join win_auth.login_accounts a where a.username='demo-admin' and p.business_unit='CAFE_BAR';`)
+ await db.exec("update public.win_products set stock_configured=true where business_unit='CAFE_BAR'")
+ await db.exec("insert into public.win_ops_coach_rates(teacher_id,valid_from,win_pct) select id,public.win_config_today_()-365,win_pct from public.win_coaches on conflict do nothing")
  await db.query("select public.win_ops_control($1,$2::jsonb)",['a'.repeat(64),JSON.stringify({action:'open',requestId:crypto.randomUUID(),date:new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires'}).format(new Date()),cash:50000})])
  await db.query("select public.win_bar_inventory_api($1,'cash.open',$2::jsonb)",['a'.repeat(64),JSON.stringify({requestId:crypto.randomUUID(),openingCash:50000})])
 }
