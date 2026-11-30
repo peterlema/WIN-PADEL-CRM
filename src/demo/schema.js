@@ -42,8 +42,7 @@ export async function initializeDemo(db,source){
  update win_auth.login_accounts a set user_role_id=r.id from win_auth.user_roles r where r.base_role=a.role and r.builtin;
  create or replace function public.win_pin_session(p_token text) returns table(account_id uuid,display_name text,role text,expires_at timestamptz) language sql as $$
  select id,display_name,role,now()+interval '1 day' from win_auth.login_accounts where enabled and username=case p_token when repeat('a',64) then 'demo-admin' when repeat('b',64) then 'demo-reception' when repeat('c',64) then 'demo-bar' end $$;
- alter function public.win_ops_admin(text,jsonb) rename to win_demo_original_report;
- create function public.win_admin_report_(d1 date,d2 date) returns jsonb language sql as $$select public.win_demo_original_report(repeat('a',64),jsonb_build_object('start',d1,'end',d2))$$;`)
+`)
  await db.exec(await source('operations/manual-mode.sql'))
  await db.exec(`update public.win_products set name=case when name='Villa Manaos' then 'Agua Manaos' else name end,sale_price=2000,unit_cost=800,automatic_unit_cost=800,stock_configured=true,stock_min=5,cost_is_provisional=true;
  insert into public.win_bar_stock_movements(product_id,quantity_change,recorded_by,kind,source_key,note,unit_cost,cost_is_provisional)
