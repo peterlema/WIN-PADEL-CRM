@@ -3,7 +3,7 @@ import Login from './pages/Login.jsx'
 import RecepcionV5 from './pages/OperationalReception.jsx'
 import { callApi, readToken, saveToken, clearToken } from './api.js'
 
-export default function App() {
+export default function App({demo=false,onExitDemo}) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
   useEffect(() => {
@@ -17,6 +17,7 @@ export default function App() {
     setUser(result.user)
   }
   async function onLogout() {
+    if(demo){onExitDemo();return}
     try { await callApi('logout') } catch { /* expire local session regardless */ }
     clearToken()
     setUser(null)

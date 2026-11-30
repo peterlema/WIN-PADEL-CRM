@@ -1,3 +1,4 @@
+import {sessionStore} from '../environment.js'
 import {useEffect,useRef,useState} from 'react'
 import {callApi} from '../api.js'
 import {readBarTransaction,submitBarTransaction,recoverBarTransaction} from '../barTransactions.js'
@@ -12,14 +13,14 @@ export default function useBarTransaction(onConfirmed){
  function failure(e){setError(e.message);setUncertain(e.uncertain===true);setStatus(e.recoveryStatus||'')}
  async function recover(retry=false){
   if(active.current||!owner)return;active.current=true;setBusy(true);setError('')
-  try{const r=await recoverBarTransaction({call:callApi,storage:sessionStorage,owner,retry});if(r.state==='CONFIRMED')await finish(r);else if(r.state==='EMPTY'){setUncertain(false);setStatus('')}}
+  try{const r=await recoverBarTransaction({call:callApi,storage:sessionStore,owner,retry});if(r.state==='CONFIRMED')await finish(r);else if(r.state==='EMPTY'){setUncertain(false);setStatus('')}}
   catch(e){if(e.uncertain===false)failure(e);else{setUncertain(true);setStatus(e.recoveryStatus||'UNAVAILABLE');setError(e.message)}}
   finally{active.current=false;setBusy(false)}
  }
- useEffect(()=>{if(owner){try{if(readBarTransaction(sessionStorage,owner))recover(false)}catch(e){setUncertain(true);setError(e.message)}}},[owner])
+ useEffect(()=>{if(owner){try{if(readBarTransaction(sessionStore,owner))recover(false)}catch(e){setUncertain(true);setError(e.message)}}},[owner])
  async function run(action,payload){
   if(active.current||!owner||uncertain)return;active.current=true;setBusy(true);setError('');setNotice('')
-  try{const r=await submitBarTransaction({call:callApi,storage:sessionStorage,owner,action,payload:{...payload,requestId:payload.requestId||crypto.randomUUID()}});await finish(r)}
+  try{const r=await submitBarTransaction({call:callApi,storage:sessionStore,owner,action,payload:{...payload,requestId:payload.requestId||crypto.randomUUID()}});await finish(r)}
   catch(e){failure(e)}finally{active.current=false;setBusy(false)}
  }
  return {run,recover,busy,uncertain,status,error,notice,ready:!!owner,setError,setNotice}

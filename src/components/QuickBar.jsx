@@ -1,3 +1,4 @@
+import {sessionStore} from '../environment.js'
 import {barDateTime,barDate} from '../barDisplay.js'
 import MoneyInput from './MoneyInput.jsx'
 import {formatMoney,parseMoneyInput,moneyInputValue} from '../money.js'
@@ -68,7 +69,7 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
  },[])
  useEffect(()=>{reload()},[reload])
  useEffect(()=>{
-  if(owner){try{if(readBarTransaction(sessionStorage,owner))recoverLast(false)}catch(e){setUncertain(true);setError(e.message)}}
+  if(owner){try{if(readBarTransaction(sessionStore,owner))recoverLast(false)}catch(e){setUncertain(true);setError(e.message)}}
  },[owner])
  function finish(action,r){
   setUncertain(false);setRecoveryStatus('')
@@ -89,7 +90,7 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
   if(transactionBusy.current||!owner)return
   transactionBusy.current=true;setBusy(true);setError('')
   try{
-   const r=await recoverBarTransaction({call:callApi,storage:sessionStorage,owner,retry})
+   const r=await recoverBarTransaction({call:callApi,storage:sessionStore,owner,retry})
    if(r.state==='CONFIRMED'){finish(r.action,r.result);await reload()}
    else if(r.state==='EMPTY'){setUncertain(false);setRecoveryStatus('')}
   }catch(e){if(e.uncertain===false){failed(e);if(e.code==='PRIVATE_QUOTE_STALE'){setQuote(null);setQuoteRefresh(n=>n+1)}}else{setUncertain(true);setRecoveryStatus(e.recoveryStatus||'UNAVAILABLE');setError(e.message)}}
@@ -97,7 +98,7 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
  }
  async function refresh(){
   await reload()
-  if(owner){try{if(readBarTransaction(sessionStorage,owner))await recoverLast(false)}catch(e){setUncertain(true);setError(e.message)}}
+  if(owner){try{if(readBarTransaction(sessionStore,owner))await recoverLast(false)}catch(e){setUncertain(true);setError(e.message)}}
  }
  useEffect(()=>{if(destination==='COURT'||cliente==='COURT')loadCourts(day)},[day,loadCourts,destination,cliente])
 
@@ -159,7 +160,7 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
     method:destination==='IMMEDIATE'?method:null,note:note.trim()
   }
   try{
-   const r=await submitBarTransaction({call:callApi,storage:sessionStorage,owner,action:'bar.order.place',payload})
+   const r=await submitBarTransaction({call:callApi,storage:sessionStore,owner,action:'bar.order.place',payload})
    finish(r.action,r.result);await reload()
   }catch(e){failed(e);if(e.code==='PRIVATE_QUOTE_STALE'){setQuote(null);setQuoteRefresh(n=>n+1)}}
   finally{transactionBusy.current=false;setBusy(false)}
@@ -172,7 +173,7 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
   if(!window.confirm('¿Registrar cobro de '+MONEY(n)+'?'))return
   transactionBusy.current=true;setBusy(true);setError('');setNotice('')
   try{
-   const r=await submitBarTransaction({call:callApi,storage:sessionStorage,owner,action:'bar.order.pay',payload:{requestId:paymentRequest.current,orderId:paymentOrder.id,amount:n,method:paymentMethod}})
+   const r=await submitBarTransaction({call:callApi,storage:sessionStore,owner,action:'bar.order.pay',payload:{requestId:paymentRequest.current,orderId:paymentOrder.id,amount:n,method:paymentMethod}})
    finish(r.action,r.result);await reload()
   }catch(e){failed(e)}
   finally{transactionBusy.current=false;setBusy(false)}

@@ -1,11 +1,12 @@
+import {sessionStore} from '../environment.js'
 import {parseMoneyInput} from '../money.js'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import './admin-report.css'
 import {compactMoney,money,shortDate,groupDays,displayDate} from '../adminPresentation.js'
 
 export function Fold({title,children,defaultOpen=false,subtitle,revealKey}){
- const [open,setOpen]=useState(()=>{try{return JSON.parse(sessionStorage.getItem('win_admin_fold_'+textOf(title)))??(defaultOpen||revealKey!=null)}catch{return defaultOpen||revealKey!=null}})
- useEffect(()=>{sessionStorage.setItem('win_admin_fold_'+textOf(title),JSON.stringify(open))},[open,title])
+ const [open,setOpen]=useState(()=>{try{return JSON.parse(sessionStore.getItem('win_admin_fold_'+textOf(title)))??(defaultOpen||revealKey!=null)}catch{return defaultOpen||revealKey!=null}})
+ useEffect(()=>{sessionStore.setItem('win_admin_fold_'+textOf(title),JSON.stringify(open))},[open,title])
  useEffect(()=>{if(revealKey!=null)setOpen(true)},[revealKey])
  return <section className={'admin-card admin-fold'+(open?' is-open':'')}><h3><button type="button" className="admin-fold-toggle" aria-expanded={open} aria-label={(open?'Contraer ':'Desplegar ')+textOf(title)} onClick={()=>setOpen(!open)}><span>{title}{subtitle&&<small>{subtitle}</small>}</span><span aria-hidden="true">{open?'−':'+'}</span></button></h3>{open&&<div className="admin-fold-body">{typeof children==='function'?children():children}</div>}</section>
 }
@@ -18,11 +19,11 @@ function textOf(v){if(v==null||v==='')return 'Sin datos';if(typeof v==='string'|
 function sortValue(v){const s=textOf(v);if(typeof v==='number')return v;const d=s.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:$|\s)/);if(d)return Number(d[3]+d[2]+d[1]);if(/^-?\$[\d.,]+$/.test(s))return parseMoneyInput(s);return s}
 export function Table({head,rows=[],empty='No hay registros para este período.',pageSize=10,caption='Registros',total,defaultColumns}){
  const key='win_admin_table_'+caption+'_'+head.join('|')
- const [preferences,setPreferences]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(key))||{}}catch{return {}}})
+ const [preferences,setPreferences]=useState(()=>{try{return JSON.parse(sessionStore.getItem(key))||{}}catch{return {}}})
  const {page=0,query='',sort=null,columns=defaultColumns||(head.length>7?[0,1,2,3,4]:head.map((_,i)=>i))}=preferences
  const [selected,setSelected]=useState(null)
  const change=p=>setPreferences(old=>({...old,...p}))
- useEffect(()=>{sessionStorage.setItem(key,JSON.stringify(preferences))},[key,preferences])
+ useEffect(()=>{sessionStore.setItem(key,JSON.stringify(preferences))},[key,preferences])
  const data=useMemo(()=>{
   let result=query?rows.filter(r=>r.some(v=>(textOf(v)+' '+(typeof v==='string'?displayDate(v):'')).toLocaleLowerCase('es').includes(query.toLocaleLowerCase('es')))):[...rows]
   if(sort)result.sort((a,b)=>{const x=sortValue(a[sort.index]),y=sortValue(b[sort.index]);return (typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'es',{numeric:true}))*sort.direction})
@@ -35,8 +36,8 @@ export function Table({head,rows=[],empty='No hay registros para este período.'
 }
 export function ReportViews({chart,table,id}){
  const key='win_admin_presentation_'+id
- const [mode,setMode]=useState(()=>sessionStorage.getItem(key)||'both')
- function choose(m){setMode(m);sessionStorage.setItem(key,m)}
+ const [mode,setMode]=useState(()=>sessionStore.getItem(key)||'both')
+ function choose(m){setMode(m);sessionStore.setItem(key,m)}
  return <div className="admin-report-views"><div className="admin-periods" aria-label="Presentación del informe">{[['table','Tabla'],['chart','Gráfico'],['both','Ambos']].map(([id,label])=><button type="button" key={id} aria-pressed={mode===id} onClick={()=>choose(id)}>{label}</button>)}</div>{mode!=='table'&&chart}{mode!=='chart'&&table}</div>
 }
 export function Bars({rows=[],field,onSelect,label,category=false}){

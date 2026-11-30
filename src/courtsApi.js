@@ -1,9 +1,11 @@
+import {isDemo} from './environment.js'
 import { readToken } from './api.js'
 
 const COURTS_URL = import.meta.env.VITE_WIN_COURTS_URL || 'https://cqvoherekzntmhyzdidj.supabase.co/functions/v1/win-courts'
 
 // Cliente de la Edge Function win-courts. Mismo token de sesión que win-api.
 export async function callCourts(action, data = {}) {
+  if (isDemo) return (await import('./demo/database.js')).demoCall(action,data,readToken())
   const headers = { 'Content-Type': 'application/json' }
   const token = readToken()
   if (token) headers.Authorization = 'Bearer ' + token

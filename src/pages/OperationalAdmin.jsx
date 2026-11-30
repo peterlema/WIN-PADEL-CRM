@@ -1,3 +1,4 @@
+import {sessionStore} from '../environment.js'
 import {formatMoney,parseMoneyInput,moneyInputValue} from '../money.js'
 import {BarEmployeeReport} from '../components/BarEmployeePricing.jsx'
 import ValidatedForm from '../components/ValidatedForm.jsx'
@@ -17,7 +18,7 @@ const loadBarReport=bounds=>barReportCache.get(readToken(),bounds)
 const money = value => formatMoney(value,'—')
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
 const labels={RESERVA:'Reservas regulares',ABONO:'Abonos',CLASE:'Clases',RENDICION:'Rendiciones',EVENTO:'Eventos',TIENDA:'Tienda',GASTO:'Gastos',RETIRO:'Retiros',OTRO:'Otros ingresos',COURTS:'Canchas',ACADEMY:'Academia',CAFE_BAR:'Bar',SHOP:'Tienda',GENERAL:'General',EVENTS:'Eventos',SALE:'Ventas',DEPOSIT:'Ingresos',EXPENSE:'Gastos',WITHDRAWAL:'Retiros',REFUND:'Devoluciones',ADJUSTMENT:'Ajustes',CASH:'Efectivo',TRANSFER:'Transferencia',CARD:'Tarjeta',OTHER:'Otro'}
-const stored=()=>{try{return JSON.parse(sessionStorage.getItem('win_admin_view')||'{}')}catch{return {}}}
+const stored=()=>{try{return JSON.parse(sessionStore.getItem('win_admin_view')||'{}')}catch{return {}}}
 function Stat({label,value,detail,onClick}){return <button type="button" className="admin-stat" onClick={onClick}><small>{label}</small><strong>{value}</strong>{detail&&<span>{detail}</span>}</button>}
 function DailyTable({rows,field,caption,onSelect}){
  return <Table caption={caption} head={['Jornada','Importe actual','Jornada anterior','Importe anterior','Variación absoluta','Variación %']} rows={rows.map(d=>[<button className="admin-outline" onClick={()=>onSelect(d.date,d.endDate)}>{displayDate(d.date)}{d.endDate&&' – '+displayDate(d.endDate)}</button>,money(d[field]),displayDate(d.previousDate),d.comparisonAvailable?money(d.previous?.[field]||0):'Sin datos',d.comparisonAvailable?money(Number(d[field]||0)-Number(d.previous?.[field]||0)):'Sin datos',!d.comparisonAvailable?'Sin datos':Number(d.previous?.[field]||0)===0?(Number(d[field]||0)===0?'Sin variación':'Sin base anterior'):((Number(d[field]||0)-Number(d.previous?.[field]||0))/Math.abs(Number(d.previous[field]))*100).toLocaleString('es-AR',{maximumFractionDigits:1})+'%'])}/>
@@ -32,7 +33,7 @@ export default function OperationalAdmin(){
  const [coverage,setCoverage]=useState({})
  const bounds=useMemo(()=>periodBounds(range,today(),start,end,coverage),[range,start,end,coverage.start,coverage.end,refresh])
  const previous=useMemo(()=>comparisonBounds(range,bounds),[range,bounds.start,bounds.end])
- useEffect(()=>{sessionStorage.setItem('win_admin_view',JSON.stringify({section,range,start,end,sub,coach,filters,detail}))},[section,range,start,end,sub,coach,filters,detail])
+ useEffect(()=>{sessionStore.setItem('win_admin_view',JSON.stringify({section,range,start,end,sub,coach,filters,detail}))},[section,range,start,end,sub,coach,filters,detail])
  useEffect(()=>{let alive=true;setLoading(true);setError('');Promise.all([reportCache.get(readToken(),bounds),reportCache.get(readToken(),previous)]).then(([r,p])=>{if(alive){setReport(r);setPrior(p);setCoverage(r.coverage||{})}}).catch(e=>{if(alive){setError(e.message);setReport(null);setPrior(null)}}).finally(()=>alive&&setLoading(false));return()=>{alive=false}},[bounds.start,bounds.end,previous.start,previous.end,refresh])
  useEffect(()=>{if(detail&&section==='finance'&&!loading&&report?.start===bounds.start&&report?.end===bounds.end)detailTarget.current?.scrollIntoView({behavior:'smooth',block:'start'})},[detail,section,loading,report,bounds.start,bounds.end])
  function view(s,filter){setSection(s);if(filter!==undefined)setDetail(filter)}

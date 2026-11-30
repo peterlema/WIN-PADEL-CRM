@@ -78,3 +78,5 @@ button:disabled { opacity: 0.6; cursor: default; }
 .dashboard select{font:inherit;padding:10px;border:1px solid var(--borde);border-radius:6px;background:white;color:var(--texto)}
 .contenido{max-width:1100px;margin:0 auto;padding:22px}
 @media (max-width:650px){.dashboard{grid-template-columns:1fr}.dashboard>.tarjeta:first-child{grid-column:auto}.barra{flex-wrap:wrap}}
+
+.demo-banner{position:relative;z-index:20;display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 16px;border-bottom:3px solid #D44664;background:#fff0f3;color:#171717;font-size:14px}.demo-banner span{flex:1;min-width:180px}.demo-banner label{display:flex;gap:8px;align-items:center}.demo-banner button,.demo-banner select{width:auto;min-height:36px;padding:7px 10px;font-size:14px}.demo-banner strong{font-size:15px}

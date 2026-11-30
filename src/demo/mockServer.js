@@ -1,3 +1,4 @@
+import {sessionStore} from '../environment.js'
 import {usersDemo} from './mockUsers.js'
 import { recepcion } from './mockRecepcion.js'
 import { courts } from './mockCourts.js'
@@ -90,5 +91,5 @@ export function installDemoServer({ rol = 'ADMIN', nombre = 'Usuario demo' } = {
     try { return new Response(JSON.stringify(api(JSON.parse(init.body || '{}'))), { status: 200, headers }) }
     catch (e) { return new Response(JSON.stringify({ error: e.message, code: e.code }), { status: e.status || 500, headers }) }
   }
-  sessionStorage.setItem('win_session_token', 'd'.repeat(64))
+  sessionStore.setItem('win_session_token', 'd'.repeat(64))
 }
