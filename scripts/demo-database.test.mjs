@@ -58,7 +58,14 @@ assert.equal(await sql('select count(*)::int v from public.win_cash_movements'),
 // Native classroom history and audited review, without money or stock mutation.
 const yesterday=await sql('select ($1::date-1)::text v',[day])
 const lesson=await call('calendar.create',{requestId:uuid(),kind:'CLASE',date:yesterday,court:'C1',start:'08:00',duration:60,teacherId:teacher.id,name:'Clase de prueba',lesson:{participants:2,classKind:'TRADICIONAL'},note:'Sólo demo'})
-await call('calendar.confirm',{requestId:uuid(),id:lesson.id,revision:lesson.revision})
+const barCashBeforeConfirm=(await call('bar.inventory.cash.state')).totals.cashExpected
+const classesBefore=(await call('ops.overview',{},rec)).totals.classes
+const confirmation={requestId:uuid(),id:lesson.id,revision:lesson.revision}
+await call('calendar.confirm',confirmation,rec)
+await call('calendar.confirm',confirmation,rec)
+assert.equal(Number((await call('ops.overview',{},rec)).totals.classes),Number(classesBefore)+1)
+assert.equal(Number((await call('ops.overview',{},rec)).totals.cashExpected),51500)
+assert.equal(Number((await call('bar.inventory.cash.state')).totals.cashExpected),Number(barCashBeforeConfirm))
 const monthly=await call('ops.teacher.history',{teacherId:teacher.id,start:yesterday,end:day})
 assert.equal(monthly.classes.length,1)
 assert.equal(monthly.classes[0].participants,2)
