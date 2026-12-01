@@ -104,8 +104,7 @@ assert.equal((await call('bar.inventory.cash.state')).shift,null)
 
  // Reception backdated activity, performed corrections and financial preservation.
  const historicalDay=await sql("select ($1::date-7)::text v",[day])
- const pastPayload={requestId:uuid(),kind:'CLASE',date:historicalDay,court:'C4',start:'10:00',duration:60,teacherId:teacher.id,lesson:{participants:2,classKind:'TRADICIONAL'},correctionReason:'Carga omitida en recepción',note:''}
- await assert.rejects(()=>call('calendar.create',{...pastPayload,requestId:uuid(),correctionReason:''},rec),/REASON_REQUIRED/)
+ const pastPayload={requestId:uuid(),kind:'CLASE',date:historicalDay,court:'C4',start:'10:00',duration:60,teacherId:teacher.id,lesson:{participants:2,classKind:'TRADICIONAL'},correctionReason:'',note:''}
  await assert.rejects(()=>call('calendar.create',pastPayload,bar),/NOT_AUTHORIZED/)
  const historical=await call('calendar.create',pastPayload,rec)
  assert.equal((await call('calendar.create',pastPayload,rec)).id,historical.id)

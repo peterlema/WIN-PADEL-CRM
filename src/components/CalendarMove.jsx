@@ -78,7 +78,7 @@ export function MovePreview({drag,date,court,first}){
  if(!drag?.target||drag.target.date!==date||drag.target.court!==court)return null
  const {row,target,error}=drag
  return <div className={'m05-move-preview'+(error?' invalid':'')} style={{top:(target.minute-first)*1.5,height:Number(row.duration)*1.5}} role="img" aria-label={court+' '+target.start+' · '+(error||'Disponible')}>
-  <strong>{target.court} · {target.start}–{label(minutes(target.start)+Number(row.duration))}</strong><span>{error||'Disponible · soltar para revisar'}</span>
+  <strong>{target.court} · {target.start}–{label(minutes(target.start)+Number(row.duration))}</strong><span>{error||'Disponible · soltar para mover'}</span>
  </div>
 }
 

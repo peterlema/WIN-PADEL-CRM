@@ -1,0 +1,21 @@
+name: Verificar flujo simple de Recepción
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  reception-flow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/reception-flow.test.mjs
+      - run: npm run test:reception-stabilization
+      - run: npm run test:demo
+      - run: npm run build
