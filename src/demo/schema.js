@@ -52,6 +52,7 @@ export async function initializeDemo(db,source){
  await db.exec(await source('operations/calendar-stabilization.sql'))
  await db.exec(await source('operations/abonos-desk.sql'))
  await db.exec(await source('operations/reception-flow.sql'))
+ await db.exec(await source('operations/reception-autonomy.sql'))
  await db.exec(await source('operations/receipt-sharing.sql'))
  await db.exec(`update public.win_products set name=case when name='Villa Manaos' then 'Agua Manaos' else name end,sale_price=2000,unit_cost=800,automatic_unit_cost=800,stock_configured=false,stock_min=5,cost_is_provisional=true;
  insert into public.win_bar_stock_movements(product_id,quantity_change,recorded_by,kind,source_key,note,unit_cost,cost_is_provisional)
