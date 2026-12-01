@@ -53,6 +53,12 @@ await assert.rejects(()=>reserve({pricePolicy:'SPECIAL',price:80000,priceReason:
 let special=await reserve({pricePolicy:'SPECIAL',price:80000,priceReason:'Precio autorizado de prueba'},admin)
 await assert.rejects(()=>call('calendar.update',{...special,requestId:uuid(),pricePolicy:'SPECIAL',price:75000,priceReason:'Cambio sin autorización',customerName:special.name,lesson:special.lesson},rec),/ADMIN_PRICE_REQUIRED/)
 paid=await pay(special,80000,0);assert.equal(paid.paymentStatus,'PAID');assert.equal(Number(paid.pricing.discount),0)
+const resetSpecial=await reserve({pricePolicy:'SPECIAL',price:80000,priceReason:'Precio especial transitorio'},admin)
+const resetPayload={...resetSpecial,requestId:uuid(),customerName:resetSpecial.name,pricePolicy:'STANDARD',price:100000,priceReason:'Restablecer tarifa vigente autorizada'}
+await assert.rejects(()=>call('calendar.update',resetPayload,rec),/ADMIN_PRICE_REQUIRED/)
+await assert.rejects(()=>call('calendar.update',{...resetPayload,requestId:uuid(),priceReason:''},admin),/PRICE_REASON_REQUIRED/)
+const standardAgain=await call('calendar.update',resetPayload,admin)
+assert.equal(standardAgain.pricing.mode,'STANDARD');assert.equal(Number(standardAgain.price),100000)
 console.log('PASS precio especial conserva autorización y no recibe otro descuento')
 b=await reserve()
 await db.query("update public.win_cash_shifts set status='CLOSED',closed_at=now(),closed_by=opened_by,counted_cash=0 where id=$1",[shift])

@@ -156,6 +156,14 @@ begin
   special_=p->>'pricePolicy'='SPECIAL' or (p->>'pricePolicy' is null and input_price is not null and input_price<>base_ and input_price is distinct from cash_);
   seed=jsonb_build_object('version',1,'mode','STANDARD','base',base_,'cash',coalesce(cash_,base_));
  else
+  if p->>'pricePolicy'='STANDARD' and seed->>'mode'='SPECIAL' then
+   if role_<>'ADMIN' then raise exception 'ADMIN_PRICE_REQUIRED';end if;
+   if length(reason_)<5 then raise exception 'PRICE_REASON_REQUIRED';end if;
+   base_=public.win_court_price_((p->>'date')::date,'TRANSFER',(p->>'duration')::int);
+   cash_=public.win_court_price_((p->>'date')::date,'CASH',(p->>'duration')::int);
+   if base_ is null then raise exception 'PRICE_MISSING';end if;
+   seed=jsonb_build_object('version',1,'mode','STANDARD','base',base_,'cash',coalesce(cash_,base_));
+  end if;
   special_=p->>'pricePolicy'='SPECIAL' and (input_price is distinct from (seed->>'base')::numeric or length(reason_)>0);
   if input_price is not null and input_price is distinct from (seed->>'base')::numeric and input_price is distinct from b.expected_amount and not special_ then raise exception 'ADMIN_PRICE_REQUIRED';end if;
  end if;
