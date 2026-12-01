@@ -67,7 +67,7 @@ test('agenda compacta: días, notas, ausencia, seguimiento y reserva explícita 
  await expect(modal.getByLabel('Nombre completo',{exact:true})).toHaveValue('Juan ejemplo')
  const middle=await page.evaluate(async()=>{const {demoDatabase}=await import('/src/demo/database.js');return (await(await demoDatabase()).query('select (select count(*)::int from win_customers) customers,(select count(*)::int from win_cash_movements) cash')).rows[0]})
  expect(middle).toEqual({customers:before.customers,cash:before.cash})
- await expect(modal.getByRole('textbox',{name:/^Precio acordado/})).not.toHaveValue('')
+ await expect(modal.getByRole('textbox',{name:/^Precio base|^Precio acordado/})).not.toHaveValue('')
  await modal.getByRole('button',{name:'Crear reserva',exact:true}).click()
  await expect(page.getByText('Cambios guardados.',{exact:true})).toBeVisible()
  await page.getByRole('button',{name:'Titular demo',exact:true}).click()
