@@ -14,7 +14,7 @@ test('paleta y cobros en Día/Semana/Abonos, sin escrituras ni cobros atribuidos
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'POST, OPTIONS'}
   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers})
   const {action}=route.request().postDataJSON()
-  const responses={me:{user:{id:'test',name:'Prueba',role:'RECEPTION'}},'bar.inventory.access':{allowed:false},'calendar.range':{rows,settings:{GRID_OPEN_MIN:480,GRID_CLOSE_MIN:1500},context:{coaches:[],prices:[]}},'calendar.pending':{rows:[]},'cash.state':{shift:null},'calendar.abonos':{rows:[]}}
+  const responses={me:{user:{id:'test',name:'Prueba',role:'RECEPTION'}},'bar.inventory.access':{allowed:false},'calendar.range':{rows,settings:{GRID_OPEN_MIN:480,GRID_CLOSE_MIN:1500},context:{coaches:[],prices:[]}},'calendar.abonoDesk.list':{rows:[{id:'pending-series',weekday:2,court:'C2',start:'09:00',duration:90,name:'Abono pendiente',phone:'',status:'ACTIVE',nextDate:'2026-12-08',interestCount:0}]},'calendar.pending':{rows:[]},'cash.state':{shift:null},'calendar.abonos':{rows:[]}}
   if(!Object.hasOwn(responses,action))writes.push(action)
   return route.fulfill({headers,status:200,contentType:'application/json',body:JSON.stringify(responses[action]||{})})
  })
@@ -39,8 +39,10 @@ test('paleta y cobros en Día/Semana/Abonos, sin escrituras ni cobros atribuidos
  await expect(week.getByRole('img',{name:'Cobro: Parcialmente pagada',exact:true})).toHaveCount(1)
  await expect(week.getByRole('img',{name:'Cobro: Pendiente',exact:true})).toHaveCount(1)
  await page.getByRole('button',{name:'Sólo abonos',exact:true}).click()
- await expect(week.locator('.m05-booking')).toHaveCount(1)
- await expect(week.getByRole('img',{name:'Cobro: Pendiente',exact:true})).toHaveCount(1)
+ await expect(page.locator('.m05-week-board')).toHaveCount(0)
+ await page.getByRole('tab',{name:'Martes',exact:true}).click()
+ await expect(page.locator('.abono-sheet tbody tr')).toHaveCount(1)
+ await expect(page.locator('.abono-sheet')).toContainText('Abono pendiente')
  expect(writes).toEqual([])
  expect(errors).toEqual([])
 })

@@ -16,6 +16,7 @@ test('agenda compacta: días, notas, ausencia, seguimiento y reserva explícita 
  })
  const dateLabel=seed.date.slice(8,10)+'/'+seed.date.slice(5,7)+'/'+seed.date.slice(0,4)
  await page.getByLabel('Perfil de prueba',{exact:true}).selectOption('RECEPTION')
+ await page.getByRole('navigation',{name:'Secciones'}).getByRole('link',{name:'Calendario',exact:true}).click()
  await page.getByRole('button',{name:'Sólo abonos',exact:true}).click()
  await page.getByRole('tab',{name:'Martes',exact:true}).click()
  const sheet=page.locator('.abono-sheet')
