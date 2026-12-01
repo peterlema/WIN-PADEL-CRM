@@ -99,6 +99,66 @@ await call('ops.control',{operation:'open',requestId:uuid(),date:day,cash:Number
 const endBar=await call('bar.inventory.cash.state')
 await call('bar.inventory.cash.close',{requestId:uuid(),shiftId:endBar.shift.id,countedCash:Number(endBar.totals.cashExpected)})
 assert.equal((await call('bar.inventory.cash.state')).shift,null)
+
+ // Reception backdated activity, performed corrections and financial preservation.
+ const historicalDay=await sql("select ($1::date-7)::text v",[day])
+ const pastPayload={requestId:uuid(),kind:'CLASE',date:historicalDay,court:'C4',start:'10:00',duration:60,teacherId:teacher.id,lesson:{participants:2,classKind:'TRADICIONAL'},correctionReason:'Carga omitida en recepción',note:''}
+ await assert.rejects(()=>call('calendar.create',{...pastPayload,requestId:uuid(),correctionReason:''},rec),/REASON_REQUIRED/)
+ await assert.rejects(()=>call('calendar.create',pastPayload,bar),/NOT_AUTHORIZED/)
+ const historical=await call('calendar.create',pastPayload,rec)
+ assert.equal((await call('calendar.create',pastPayload,rec)).id,historical.id)
+ const historicalDone=await call('calendar.confirm',{requestId:uuid(),id:historical.id},rec)
+ const preserved=async()=>sql("select jsonb_build_object('cash',(select jsonb_agg(to_jsonb(x) order by id) from public.win_cash_movements x),'shifts',(select jsonb_agg(to_jsonb(x) order by id) from public.win_cash_shifts x),'payments',(select jsonb_agg(to_jsonb(x) order by id) from public.win_court_payments x),'bar',(select jsonb_agg(to_jsonb(x) order by id) from public.win_bar_stock_movements x)) v")
+ const unchanged=await preserved()
+ const corrected={...pastPayload,requestId:uuid(),id:historical.id,revision:historicalDone.revision,date:historicalDay,court:'C3',start:'11:00',duration:60,lesson:{participants:3,classKind:'TRADICIONAL'},correctionReason:'Se dictó en otra cancha y horario'}
+ const changed=await call('calendar.update',corrected,rec)
+ assert.equal(changed.court,'C3');assert.equal(changed.start,'11:00');assert.equal(changed.lesson.participants,3)
+ assert.equal((await call('calendar.update',corrected,rec)).revision,changed.revision)
+ assert.equal(await sql("select count(*)::int v from public.win_ops_records where booking_id=$1",[historical.id]),1)
+ assert.equal(await sql("select start_time::text v from public.win_ops_records where booking_id=$1",[historical.id]),'11:00:00')
+ assert.equal(await sql("select court v from public.win_ops_resources where operation_id=(select id from public.win_ops_records where booking_id=$1) and active",[historical.id]),'C3')
+ assert.deepEqual(await preserved(),unchanged)
+ await assert.rejects(()=>call('calendar.update',{...corrected,requestId:uuid()},rec),/STALE_REVISION/)
+ const conflict=await call('calendar.create',{...pastPayload,requestId:uuid(),teacherId:(context.coaches.find(c=>c.active&&c.id!==teacher.id)||teacher).id,court:'C2',start:'14:00'},rec)
+ await assert.rejects(()=>call('calendar.update',{...corrected,requestId:uuid(),revision:changed.revision,court:'C2',start:'14:00'},rec),/COURT_TAKEN|TEACHER/)
+ assert.deepEqual(await preserved(),unchanged)
+ const audit=(await call('calendar.audit',{id:historical.id},rec)).rows
+ assert.ok(audit.some(r=>r.detail?.before&&r.detail?.after&&r.detail?.correctionReason==='Se dictó en otra cancha y horario'))
+ const pastMatch=await call('calendar.create',{requestId:uuid(),kind:'RESERVA',date:historicalDay,court:'C1',start:'16:00',duration:90,customerName:'Cliente histórico de prueba',phone:'1155550123',price:80000,correctionReason:'Partido omitido en recepción'},rec)
+ assert.equal(pastMatch.date,historicalDay)
+ await call('calendar.confirm',{requestId:uuid(),id:pastMatch.id},rec)
+ assert.deepEqual(await preserved(),unchanged)
+
+
+ // Indefinite weekly class: expansion, future roster, single-date absence and ending.
+ const fixedStart=await sql("select ($1::date+14)::text v",[day])
+ const fixedPayload={requestId:uuid(),kind:'CLASE',date:fixedStart,court:'C4',start:'08:00',duration:60,teacherId:teacher.id,lesson:{participants:1,classKind:'TRADICIONAL'},participants:[{customerName:'Alumno fijo uno',phone:'1155550201'}],note:'Grupo semanal'}
+ const fixed=await call('calendar.class.series.create',fixedPayload,rec)
+ assert.equal(fixed.indefinite,true)
+ assert.equal((await call('calendar.class.series.create',fixedPayload,rec)).id,fixed.id)
+ const getFixed=async(start,end=start)=>(await call('calendar.range',{start,end},rec)).rows.filter(b=>b.lesson?.fixedSeriesId===fixed.id)
+ const firstFixed=(await getFixed(fixedStart))[0]
+ const nextFixedDay=await sql("select ($1::date+7)::text v",[fixedStart])
+ const nextFixed=(await getFixed(nextFixedDay))[0]
+ const roster={...fixedPayload,id:firstFixed.id,revision:firstFixed.revision,requestId:uuid(),lesson:{...firstFixed.lesson,participants:2},participants:[...fixedPayload.participants,{customerName:'Alumno fijo dos',phone:'1155550202'}]}
+ await call('calendar.class.series.update',roster,rec)
+ assert.equal((await getFixed(nextFixedDay))[0].lesson.participants,2)
+ assert.equal((await getFixed(nextFixedDay))[0].participants.length,2)
+ const remoteDay=await sql("select ($1::date+728)::text v",[fixedStart])
+ assert.equal((await getFixed(remoteDay))[0].participants.length,2)
+ await assert.rejects(()=>call('calendar.create',{...reservation,date:remoteDay,court:'C4',start:'08:00',duration:60,requestId:uuid()},rec),/COURT_TAKEN/)
+ let single=(await getFixed(nextFixedDay))[0]
+ await call('calendar.update',{...fixedPayload,id:single.id,date:single.date,start:single.start,court:single.court,revision:single.revision,requestId:uuid(),lesson:{...single.lesson,participants:1},participants:fixedPayload.participants},rec)
+ single=(await getFixed(nextFixedDay))[0];assert.equal(single.lesson.participants,1)
+ let firstNow=(await getFixed(fixedStart))[0]
+ await call('calendar.class.series.update',{...roster,requestId:uuid(),revision:firstNow.revision,lesson:{...firstNow.lesson,participants:3}},rec)
+ assert.equal((await getFixed(nextFixedDay))[0].lesson.participants,1)
+ await assert.rejects(async()=>call('calendar.class.series.update',{...roster,requestId:uuid(),revision:(await getFixed(fixedStart))[0].revision,lesson:{participants:5,classKind:'TRADICIONAL'}},rec),/COACH_INVALID/)
+ const endFrom=(await getFixed(remoteDay))[0]
+ await call('calendar.class.series.end',{requestId:uuid(),id:endFrom.id,note:'Finaliza el grupo semanal'},rec)
+ assert.equal((await getFixed(remoteDay))[0].status,'CANCELLED')
+ assert.deepEqual(await preserved(),unchanged)
+
 await db.close()
 const clean=new PGlite({extensions:{btree_gist,pgcrypto}})
 await initializeDemo(clean,source)
