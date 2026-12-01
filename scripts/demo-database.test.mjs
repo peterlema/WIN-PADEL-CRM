@@ -3,10 +3,12 @@ import {readFileSync} from 'node:fs'
 import {PGlite} from '@electric-sql/pglite'
 import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist'
 import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto'
-import {initializeDemo} from '../src/demo/schema.js'
+import {initializeDemo,demoSchema} from '../src/demo/schema.js'
 import {rpcFor} from '../src/demo/rpcRoute.js'
 process.on('uncaughtException',e=>{console.error('DEMO_FAILURE',e.message,e.code,e.where||'');console.error(e.stack?.split('\n').slice(0,8).join('\n'));process.exit(1)})
 const source=path=>readFileSync(new URL('../supabase/'+path,import.meta.url),'utf8')
+const bundled=readFileSync(new URL('../src/demo/database.js',import.meta.url),'utf8')
+for(const file of [...demoSchema,'operations/manual-mode.sql','operations/reception-parity.sql','operations/calendar-past.sql','operations/fixed-classes.sql'])assert.ok(bundled.includes('../../supabase/'+file),'Falta empaquetar '+file)
 const db=new PGlite({extensions:{btree_gist,pgcrypto}})
 await initializeDemo(db,source)
 await db.exec(source('operations/reception-parity.sql'))
