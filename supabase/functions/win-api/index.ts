@@ -10,7 +10,7 @@ const allowedOrigins = new Set([
   "http://127.0.0.1:5173",
 ]);
 function reply(obj: unknown, status=200, origin="") {
-  const headers: Record<string,string> = {"Content-Type":"application/json","Cache-Control":"no-store","Vary":"Origin","X-WIN-Backend-Version":"0.23.0"};
+  const headers: Record<string,string> = {"Content-Type":"application/json","Cache-Control":"no-store","Vary":"Origin","X-WIN-Backend-Version":"0.24.2"};
   if (allowedOrigins.has(origin)) { headers["Access-Control-Allow-Origin"]=origin; headers["Access-Control-Allow-Headers"]="authorization, content-type"; headers["Access-Control-Allow-Methods"]="POST, OPTIONS"; }
   return new Response(status === 204 ? null : JSON.stringify(obj), {status, headers});
 }
@@ -85,6 +85,11 @@ Deno.serve(async req=>{
         const failure=barFailure(error,messages);
         return reply(failure.body,failure.status,origin);
       }
+      return reply(result,200,origin);
+    }
+    if(action.startsWith("calendar.abonoDesk.")) {
+      const {data:result,error}=await db.rpc("win_abono_desk_api",{p_token:token,p_action:action.slice(19),p:data});
+      if(error){const failure=calendarError(error);return reply({error:failure.message,code:failure.code},failure.status,origin);}
       return reply(result,200,origin);
     }
     if(action.startsWith("calendar.")) {

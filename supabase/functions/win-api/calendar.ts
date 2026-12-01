@@ -1,4 +1,8 @@
 const messages: Record<string,string> = {
+ ABONO_NOTE_REQUIRED:'Escribí una nota de hasta 1.000 caracteres.',ABONO_NOTE_DATE_INVALID:'La fecha debe corresponder a una ocurrencia de este abono.',
+ ABONO_EXISTING_CUSTOMER_REQUIRED:'Buscá y seleccioná una ficha de cliente existente.',ABONO_INTEREST_EXISTS:'Este cliente ya está en la lista de este turno.',
+ ABONO_NOTE_IMMUTABLE:'Las notas se conservan. Agregá una nueva para aclarar o corregir la anterior.',
+
  ADMIN_PRICE_REQUIRED:'Sólo Administración puede autorizar o cambiar un precio especial. Conservá el precio autorizado o solicitá su revisión.',
  ADMIN_ACTIVITY_CORRECTION_REQUIRED:'La actividad ya está registrada. Recepción puede corregir cliente, contacto y observaciones; Administración debe corregir horario, cancha o importes con motivo.',
  PERFORMED_FUTURE_SCHEDULE:'Esta actividad está marcada como realizada. Podés corregir sus datos, pero no trasladarla al futuro sin revisar primero su estado.',

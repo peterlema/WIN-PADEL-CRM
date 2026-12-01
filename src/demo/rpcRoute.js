@@ -4,6 +4,7 @@ export function rpcFor(action,data,token){
  if(action==='courts.receivers')return {name:'win_courts_receivers',params:{p_token:token}}
  if(action==='courts.schedule.set')return {name:'win_courts_schedule_set',params:{p_token:token,p_account_id:data.accountId,p_weekday:data.weekday,p_from:data.from,p_to:data.to}}
  if(action==='courts.schedule.delete')return {name:'win_courts_schedule_delete',params:{p_token:token,p_id:data.id}}
+ if(action.startsWith('calendar.abonoDesk.'))return {name:'win_abono_desk_api',params:{p_token:token,p_action:action.slice(19),p:data}}
  const groups=[['bar.inventory.','win_bar_inventory_api',14],['bar.employee.','win_bar_employee_api',13],['users.','win_users_api',6],['calendar.','win_calendar_api',9],['ops.','win_ops_api',4]]
  if(action==='calendar.move')return {name:'win_calendar_move',params:{p_token:token,p:data}}
  for(const [prefix,name,length] of groups)if(action.startsWith(prefix))return {name,params:{p_token:token,p_action:action.slice(length),[prefix==='ops.'?'p_data':'p']:data}}
