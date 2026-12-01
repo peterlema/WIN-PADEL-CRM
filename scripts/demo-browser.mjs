@@ -7,6 +7,7 @@ const page=await context.newPage(),external=[],errors=[]
 await page.addInitScript(()=>{window.sessionStorage.setItem('win_session_token','production-session-sentinel');window.localStorage.setItem('win-admin-period','production-preference-sentinel')})
 await page.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!=='http://127.0.0.1:5183'){external.push(u.origin+u.pathname);return route.abort()}return route.continue()})
 page.on('pageerror',e=>errors.push(e.message))
+page.on('console',msg=>{if(msg.type()==='error'&&msg.text().includes('Demo initialization'))console.error('DEMO_BOOT',msg.text())})
 try{
  await page.goto('http://127.0.0.1:5183/#/demo/caja')
  await page.getByRole('heading',{name:'Turno de Administración demo',exact:true}).waitFor({timeout:120000})
