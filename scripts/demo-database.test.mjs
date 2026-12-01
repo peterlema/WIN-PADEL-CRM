@@ -110,7 +110,7 @@ assert.equal((await call('bar.inventory.cash.state')).shift,null)
  const historicalDone=await call('calendar.confirm',{requestId:uuid(),id:historical.id},rec)
  const preserved=async()=>sql("select jsonb_build_object('cash',(select jsonb_agg(to_jsonb(x) order by id) from public.win_cash_movements x),'shifts',(select jsonb_agg(to_jsonb(x) order by id) from public.win_cash_shifts x),'payments',(select jsonb_agg(to_jsonb(x) order by id) from public.win_court_payments x),'bar',(select jsonb_agg(to_jsonb(x) order by id) from public.win_bar_stock_movements x)) v")
  const unchanged=await preserved()
- const corrected={...pastPayload,requestId:uuid(),id:historical.id,revision:historicalDone.revision,date:historicalDay,court:'C3',start:'11:00',duration:90,lesson:{participants:3,classKind:'TRADICIONAL'},correctionReason:'Se dictó en otra cancha y horario'}
+ const corrected={...pastPayload,requestId:uuid(),id:historical.id,revision:historicalDone.revision,date:historicalDay,court:'C3',start:'11:00',duration:60,lesson:{participants:3,classKind:'TRADICIONAL'},correctionReason:'Se dictó en otra cancha y horario'}
  const changed=await call('calendar.update',corrected,rec)
  assert.equal(changed.court,'C3');assert.equal(changed.start,'11:00');assert.equal(changed.lesson.participants,3)
  assert.equal((await call('calendar.update',corrected,rec)).revision,changed.revision)

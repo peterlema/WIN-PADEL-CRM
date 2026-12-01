@@ -25,7 +25,9 @@ jobs:
           fi
       - name: Generar migración retroactiva con CLI
         run: |
-          npx --yes supabase@2.65.5 migration new win_calendar_past
+          if ! ls supabase/migrations/*_win_calendar_past.sql >/dev/null 2>&1; then
+            npx --yes supabase@2.65.5 migration new win_calendar_past
+          fi
           generated=$(ls supabase/migrations/*_win_calendar_past.sql)
           cp supabase/operations/calendar-past.sql "$generated"
           echo "GENERATED_PAST_MIGRATION=$generated"
