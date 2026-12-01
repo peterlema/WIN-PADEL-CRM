@@ -2,3 +2,5 @@
 @media(max-width:760px){.abono-days{grid-template-columns:repeat(4,minmax(0,1fr))}.abono-filters{grid-template-columns:1fr 1fr}.abono-sheet,.abono-sheet tbody,.abono-sheet tr,.abono-sheet td{display:block;width:100%;box-sizing:border-box}.abono-sheet colgroup,.abono-sheet thead{display:none}.abono-sheet tr{margin:.65rem 0;border:1px solid #dce4df;border-radius:8px;padding:.5rem}.abono-sheet td{display:grid;grid-template-columns:100px minmax(0,1fr);gap:.5rem;padding:.35rem;border:0}.abono-sheet td:before{content:attr(data-label);font-weight:650;color:#4b6254}.abono-sheet td>span{grid-column:2}.abono-occurrences>article{flex-wrap:wrap}.abono-occurrences>article>div{flex:1 1 70%}.abono-slot-form{grid-template-columns:1fr}}
 
 .abono-sheet td:nth-child(7)>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+
+.m05:has(.abonos-desk) .m05-tabs button[aria-pressed=true]{background:#166534!important;color:#fff!important;border-color:#166534!important}
