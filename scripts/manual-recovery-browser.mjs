@@ -18,6 +18,7 @@ await page.route('**/functions/v1/win-api',async route=>{
  if(p.action==='ops.admin')return reply(report(p.start,p.end));
  if(p.action==='ops.export')return reply({rows:[]});
  if(p.action==='cash.state')return reply({shift:null});
+ if(p.action==='calendar.collection.context')return reply({canCollect:true,shift:null});
  if(p.action==='calendar.range')return reply({rows:[],settings:{GRID_OPEN_MIN:480,GRID_CLOSE_MIN:1500},context:{coaches:[{id:'t1',name:'Profesor aislado',active:true}]}});
  if(['calendar.pending','calendar.customers','calendar.abonos'].includes(p.action))return reply({rows:[]});
  if(p.action==='calendar.waitlist')return reply({rows:[],opportunities:[]});
