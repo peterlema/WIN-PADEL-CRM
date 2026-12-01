@@ -9,3 +9,18 @@
 .m05>.m05-heading h1{color:#fff}.m05>.m05-heading .m05-eyebrow{color:#f3a2b7}
 
 .m05-week-board{position:relative;background:white}.m05-week-day-head{display:grid;grid-template-columns:70px repeat(7,620px);height:44px;position:sticky;top:0;z-index:7;background:#232344;color:white;text-align:center;align-items:center}.m05-week-court-head{display:grid;grid-template-columns:70px repeat(28,155px);height:48px;position:sticky;top:44px;z-index:7;background:#34345b;color:white;text-align:center;align-items:center}.m05-week-day-head strong,.m05-week-court-head strong{font-size:.9375rem;border-right:1px solid #ffffff40;padding:.6rem}.m05-week-columns{position:absolute;left:70px;top:92px;bottom:0;display:grid;grid-template-columns:repeat(28,155px)}.m05-week-board>.m05-time-column{position:sticky;top:auto;left:0;z-index:4;height:calc(100% - 92px)}.m05-week-day-head>span,.m05-week-court-head>span{position:sticky;left:0;height:100%;display:grid;place-items:center;z-index:8;background:#232344;font-size:.875rem}
+
+/* Paleta por tipo de actividad, independiente del estado de cobro. */
+.m05 .m05-booking.RESERVA,.m05 .m05-legend .RESERVA{background:#dbeafe!important;border-color:#bcd4fb!important;border-left-color:#3b82f6!important;color:#1e3a5f!important}
+.m05 .m05-booking.ABONO,.m05 .m05-legend .ABONO{background:#dcfce7!important;border-color:#b7ebc9!important;border-left-color:#22c55e!important;color:#166534!important}
+.m05 .m05-booking.CLASE,.m05 .m05-legend .CLASE{background:#f3e8ff!important;border-color:#e2ccfa!important;border-left-color:#a855f7!important;color:#6b21a8!important}
+.m05 .m05-booking-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:.35rem;width:100%;min-width:0}
+.m05 .m05-booking-heading>strong{min-width:0;overflow-wrap:anywhere}
+.m05 .m05-payment-badge{display:inline-flex;align-items:center;justify-content:center;flex:0 0 24px;width:24px;height:24px;border-radius:6px;font-size:1rem;line-height:1;font-weight:800;color:#fff;box-sizing:border-box}
+.m05 .m05-payment-badge>span{font-size:1rem;line-height:1}
+.m05 .m05-payment-badge.PAID{background:#15803d}
+.m05 .m05-payment-badge.PARTIAL{background:#c2410c}
+.m05 .m05-payment-badge.PENDING{background:#dc2626}
+.m05 .m05-payment-badge.UNKNOWN{background:#64748b}
+.m05 .m05-payment-legend{display:flex;align-items:center;gap:.6rem 1rem;flex-wrap:wrap;font-size:.875rem;margin:-.3rem 0 1rem}
+.m05 .m05-payment-legend>span{display:inline-flex;align-items:center;gap:.4rem}
