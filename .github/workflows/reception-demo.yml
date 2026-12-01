@@ -31,6 +31,14 @@ jobs:
           generated=$(ls supabase/migrations/*_win_calendar_past.sql)
           cp supabase/operations/calendar-past.sql "$generated"
           echo "GENERATED_PAST_MIGRATION=$generated"
+      - name: Generar migración de clases fijas
+        run: |
+          if ! ls supabase/migrations/*_win_fixed_classes.sql >/dev/null 2>&1; then
+            npx --yes supabase@2.65.5 migration new win_fixed_classes
+          fi
+          generated=$(ls supabase/migrations/*_win_fixed_classes.sql)
+          cp supabase/operations/fixed-classes.sql "$generated"
+          echo "GENERATED_FIXED_MIGRATION=$generated"
       - run: node scripts/demo-database.test.mjs
       - run: npm run build
       - run: npm install --no-save --package-lock=false playwright@1.56.1

@@ -129,6 +129,36 @@ assert.equal((await call('bar.inventory.cash.state')).shift,null)
  await call('calendar.confirm',{requestId:uuid(),id:pastMatch.id},rec)
  assert.deepEqual(await preserved(),unchanged)
 
+
+ // Indefinite weekly class: expansion, future roster, single-date absence and ending.
+ const fixedStart=await sql("select ($1::date+14)::text v",[day])
+ const fixedPayload={requestId:uuid(),kind:'CLASE',date:fixedStart,court:'C4',start:'08:00',duration:60,teacherId:teacher.id,lesson:{participants:1,classKind:'TRADICIONAL'},participants:[{customerName:'Alumno fijo uno',phone:'1155550201'}],note:'Grupo semanal'}
+ const fixed=await call('calendar.class.series.create',fixedPayload,rec)
+ assert.equal(fixed.indefinite,true)
+ assert.equal((await call('calendar.class.series.create',fixedPayload,rec)).id,fixed.id)
+ const getFixed=async(start,end=start)=>(await call('calendar.range',{start,end},rec)).rows.filter(b=>b.lesson?.fixedSeriesId===fixed.id)
+ const firstFixed=(await getFixed(fixedStart))[0]
+ const nextFixedDay=await sql("select ($1::date+7)::text v",[fixedStart])
+ const nextFixed=(await getFixed(nextFixedDay))[0]
+ const roster={...fixedPayload,id:firstFixed.id,revision:firstFixed.revision,requestId:uuid(),lesson:{...firstFixed.lesson,participants:2},participants:[...fixedPayload.participants,{customerName:'Alumno fijo dos',phone:'1155550202'}]}
+ await call('calendar.class.series.update',roster,rec)
+ assert.equal((await getFixed(nextFixedDay))[0].lesson.participants,2)
+ assert.equal((await getFixed(nextFixedDay))[0].participants.length,2)
+ const remoteDay=await sql("select ($1::date+728)::text v",[fixedStart])
+ assert.equal((await getFixed(remoteDay))[0].participants.length,2)
+ await assert.rejects(()=>call('calendar.create',{...reservation,date:remoteDay,court:'C4',start:'08:00',duration:60,requestId:uuid()},rec),/COURT_TAKEN/)
+ let single=(await getFixed(nextFixedDay))[0]
+ await call('calendar.update',{...fixedPayload,id:single.id,date:single.date,start:single.start,court:single.court,revision:single.revision,requestId:uuid(),lesson:{...single.lesson,participants:1},participants:fixedPayload.participants},rec)
+ single=(await getFixed(nextFixedDay))[0];assert.equal(single.lesson.participants,1)
+ let firstNow=(await getFixed(fixedStart))[0]
+ await call('calendar.class.series.update',{...roster,requestId:uuid(),revision:firstNow.revision,lesson:{...firstNow.lesson,participants:3}},rec)
+ assert.equal((await getFixed(nextFixedDay))[0].lesson.participants,1)
+ await assert.rejects(()=>call('calendar.class.series.update',{...roster,requestId:uuid(),revision:(await getFixed(fixedStart))[0].revision,lesson:{participants:5,classKind:'TRADICIONAL'}},rec),/COACH_INVALID/)
+ const endFrom=(await getFixed(remoteDay))[0]
+ await call('calendar.class.series.end',{requestId:uuid(),id:endFrom.id,note:'Finaliza el grupo semanal'},rec)
+ assert.equal((await getFixed(remoteDay))[0].status,'CANCELLED')
+ assert.deepEqual(await preserved(),unchanged)
+
 await db.close()
 const clean=new PGlite({extensions:{btree_gist,pgcrypto}})
 await initializeDemo(clean,source)
