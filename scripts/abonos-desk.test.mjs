@@ -12,7 +12,8 @@ if(process.env.ABONOS_TEST_DATABASE_URL){
  const {Client}=await import('pg');pgClient=new Client({connectionString:process.env.ABONOS_TEST_DATABASE_URL});await pgClient.connect()
  db={query:(...args)=>pgClient.query(...args),exec:s=>pgClient.query(s),close:()=>pgClient.end()}
 }else db=new PGlite({extensions:{btree_gist,pgcrypto}})
-await initializeDemo(db,source)
+await initializeDemo(db,path=>source(path==='operations/abonos-desk.sql'?'migrations/20261201223941_win_abonos_desk.sql':path))
+await db.exec(source('migrations/20261201225807_win_abono_interest_reactivation.sql'))
 const admin='a'.repeat(64),rec='b'.repeat(64),bar='c'.repeat(64),uuid=()=>crypto.randomUUID()
 const sql=async(s,p=[])=>(await db.query(s,p)).rows[0]?.v
 const call=async(action,p={},token=rec)=>{
@@ -59,6 +60,13 @@ assert.equal(detail.interests[0].name,'Titular fixture');assert.equal(detail.int
 assert.deepEqual(await counts(),before,'La lista no duplica clientes, series, reservas ni movimientos')
 const interested=detail.interests[0]
 for(const status of ['CONTACTED','OFFERED','ACCEPTED','REJECTED','WITHDRAWN','PENDING'])await write('interest.status',{abonoId,id:interested.id,status,note:'Seguimiento de prueba'})
+await write('interest.status',{abonoId,id:interested.id,status:'WITHDRAWN'})
+const rejoined=await write('interest.add',{abonoId,customerId,note:'Nueva incorporación después del retiro'})
+await reject(()=>write('interest.status',{abonoId,id:interested.id,status:'PENDING'}),'ABONO_INTEREST_EXISTS')
+await write('interest.status',{abonoId,id:rejoined.id,status:'WITHDRAWN'})
+await write('interest.status',{abonoId,id:interested.id,status:'PENDING'})
+const fifo=(await call('calendar.abonoDesk.detail',{abonoId})).interests
+assert.ok(Number(fifo[0].queue_order)<Number(fifo[1].queue_order))
 const shift=(await call('ops.overview',{},admin)).shift.id
 await call('calendar.pay',{requestId:uuid(),id:booked.id,shiftId:shift,transfer:100000},admin)
 const withPayment=await counts(),paymentHash=await sql("select md5(string_agg(to_jsonb(p)::text,'' order by id)) v from win_court_payments p")

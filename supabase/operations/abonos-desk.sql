@@ -116,6 +116,7 @@ begin
   select * into w from public.win_calendar_waitlist where id=wid and slot_weekday is not null for update;
   if not found then raise exception 'WAITLIST_INVALID';end if;
   if sid is not null and (w.slot_weekday<>s.weekday or w.slot_start<>s.start_time or w.court<>s.court or w.duration_min<>s.duration_min) then raise exception 'WAITLIST_INVALID';end if;
+  if state_ in('PENDING','CONTACTED','OFFERED','ACCEPTED') and exists(select 1 from public.win_calendar_waitlist other where other.id<>w.id and other.customer_id=w.customer_id and other.slot_weekday=w.slot_weekday and other.court=w.court and other.slot_start=w.slot_start and other.duration_min=w.duration_min and other.status in('PENDING','CONTACTED','OFFERED','ACCEPTED')) then raise exception 'ABONO_INTEREST_EXISTS';end if;
   sid=coalesce(sid,w.slot_abono_id);before_=to_jsonb(w);
   update public.win_calendar_waitlist set status=state_,updated_at=now() where id=wid returning to_jsonb(win_calendar_waitlist.*) into result_;
  end if;
