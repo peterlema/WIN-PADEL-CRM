@@ -36,3 +36,13 @@ do $review$ declare d text;begin
  d=replace(d,'''lesson'',lesson_,''note'',b.note,''participants''','''lesson'',lesson_,''correctionReason'',request_.reason,''note'',b.note,''participants''');
  execute d;
 end $review$;
+
+-- A confirmation records actual activity once its scheduled start has been reached.
+do $start$ declare d text;old_ text:='(case when b.kind=''CLASE'' then b.starts_at else b.ends_at end)>now()';begin
+ select pg_get_functiondef('public.win_calendar_api(text,text,jsonb)'::regprocedure) into d;
+ if position(old_ in d)>0 then
+  d=replace(d,old_,'b.starts_at>now()');execute d;
+ elsif position('if b.kind not in(''RESERVA'',''CLASE'') or b.starts_at>now()' in d)=0 then
+  raise exception 'CONFIRM_START_BASE_CHANGED';
+ end if;
+end $start$;
