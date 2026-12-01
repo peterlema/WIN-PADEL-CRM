@@ -21,3 +21,11 @@ begin
   execute d;
  end if;
 end $patch$;
+
+-- Reception attests that an already-started class was taught, independently of cash.
+do $confirm$ declare d text;begin
+ select pg_get_functiondef('public.win_calendar_api(text,text,jsonb)'::regprocedure) into d;
+ d=replace(d,'if b.kind not in(''RESERVA'',''CLASE'') or b.ends_at>now() then raise exception ''ACTIVITY_NOT_FINISHED'';end if;',
+ 'if b.kind not in(''RESERVA'',''CLASE'') or (case when b.kind=''CLASE'' then b.starts_at else b.ends_at end)>now() then raise exception ''ACTIVITY_NOT_FINISHED'';end if;');
+ execute d;
+end $confirm$;
