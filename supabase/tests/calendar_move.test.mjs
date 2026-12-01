@@ -126,7 +126,7 @@ await fail(()=>move('admin',payload(performed,{date:future,court:'C1'})),'ACTIVI
 const performedFinance=await finance()
 const correctedPerformed=await move('admin',payload(performed,{date:add(yesterday,-1),court:'C1'}))
 assert.equal(correctedPerformed.status,'PERFORMED')
-assert.equal((await one('select activity_date::text day from public.win_ops_records where booking_id=$1',[performed.id])).day,add(yesterday,-1))
+assert.equal((await one('select activity_date::text activity_day from public.win_ops_records where booking_id=$1',[performed.id])).activity_day,add(yesterday,-1))
 assert.deepEqual(await finance(),performedFinance)
 let marked=await write('admin','create',book({date:add(future,2),court:'C4',start:'10:00'}))
 await q('update public.win_court_bookings set performed_at=now() where id=$1',[marked.id])
