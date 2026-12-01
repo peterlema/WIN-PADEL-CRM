@@ -99,7 +99,7 @@ begin
      select * into b from public.win_court_bookings where id=request_.booking_id for update;
      if to_jsonb(b) is distinct from request_.snapshot then raise exception 'STALE_REVISION';end if;
      lesson_=b.lesson||(request_.payload->'lesson');
-     patch=jsonb_build_object('requestId',req,'id',b.id,'revision',b.revision,'kind','CLASE','date',b.business_date,'court',b.court,'start',b.start_time,'duration',b.duration_min,'name',b.holder,'teacherId',b.teacher_id,'lesson',lesson_,'note',b.note,'participants',coalesce((select jsonb_agg(jsonb_build_object('customerId',x.customer_id)) from public.win_calendar_participants x where x.booking_id=b.id),'[]'));
+     patch=jsonb_build_object('requestId',req,'id',b.id,'revision',b.revision,'kind','CLASE','date',b.business_date,'court',b.court,'start',b.start_time,'duration',b.duration_min,'name',b.holder,'teacherId',b.teacher_id,'lesson',lesson_,'correctionReason',request_.reason,'note',b.note,'participants',coalesce((select jsonb_agg(jsonb_build_object('customerId',x.customer_id)) from public.win_calendar_participants x where x.booking_id=b.id),'[]'));
      result=public.win_calendar_api(p_token,'update',patch);
     else
      select * into o from public.win_ops_records where id=request_.operation_id for update;

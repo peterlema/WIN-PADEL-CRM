@@ -29,3 +29,10 @@ do $confirm$ declare d text;begin
  'if b.kind not in(''RESERVA'',''CLASE'') or (case when b.kind=''CLASE'' then b.starts_at else b.ends_at end)>now() then raise exception ''ACTIVITY_NOT_FINISHED'';end if;');
  execute d;
 end $confirm$;
+
+-- Preserve the mandatory correction reason when an existing review is approved.
+do $review$ declare d text;begin
+ select pg_get_functiondef('public.win_reception_api(text,text,jsonb)'::regprocedure) into d;
+ d=replace(d,'''lesson'',lesson_,''note'',b.note,''participants''','''lesson'',lesson_,''correctionReason'',request_.reason,''note'',b.note,''participants''');
+ execute d;
+end $review$;
