@@ -1,9 +1,9 @@
 import {useEffect,useState} from 'react'
 import {callApi} from '../api.js'
 import {timestamp,money} from '../calendarUtils.js'
-const names={CREATE:'Creación',UPDATE:'Edición',MOVE:'Movimiento',CONFIRM:'Actividad realizada',CANCEL:'Cancelación',PAY:'Cobro',SKIP:'Ausencia',ABONO_CREATE:'Creación de abono',ABONO_END:'Baja de abono'}
-const fields={date:'Fecha',business_date:'Fecha',court:'Cancha',start:'Inicio',start_time:'Inicio',end:'Fin',duration:'Duración',duration_min:'Duración',name:'Titular',phone:'Teléfono',status:'Estado',price:'Precio',expected_amount:'Precio',paid:'Pagado',note:'Observación',teacherId:'Profesor',teacher_id:'Profesor',participants:'Participantes',lesson:'Clase'}
-const value=(k,v)=>v==null?'—':['price','paid','expected_amount'].includes(k)?money(v):typeof v==='object'?JSON.stringify(v):String(v)
+const names={RECEIPT_SHARING_UPDATED:'Comprobante al grupo',CREATE:'Creación',UPDATE:'Edición',MOVE:'Movimiento',CONFIRM:'Actividad realizada',CANCEL:'Cancelación',PAY:'Cobro',SKIP:'Ausencia',ABONO_CREATE:'Creación de abono',ABONO_END:'Baja de abono'}
+const fields={sent:'Enviado al grupo',date:'Fecha',business_date:'Fecha',court:'Cancha',start:'Inicio',start_time:'Inicio',end:'Fin',duration:'Duración',duration_min:'Duración',name:'Titular',phone:'Teléfono',status:'Estado',price:'Precio',expected_amount:'Precio',paid:'Pagado',note:'Observación',teacherId:'Profesor',teacher_id:'Profesor',participants:'Participantes',lesson:'Clase'}
+const value=(k,v)=>v==null?'—':typeof v==='boolean'?(v?'Sí':'No'):['price','paid','expected_amount'].includes(k)?money(v):typeof v==='object'?JSON.stringify(v):String(v)
 export default function CalendarHistory({bookingId=''}){
  const [rows,setRows]=useState([]),[offset,setOffset]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState('')
  useEffect(()=>{let live=true;setLoading(true);setError('');callApi('calendar.audit',{id:bookingId,offset}).then(r=>{if(live)setRows(r.rows||[])}).catch(e=>{if(live)setError(e.message)}).finally(()=>{if(live)setLoading(false)});return()=>{live=false}},[bookingId,offset])
