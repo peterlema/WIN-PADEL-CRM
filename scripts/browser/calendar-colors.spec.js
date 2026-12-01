@@ -38,7 +38,7 @@ test('paleta y cobros en Día/Semana/Abonos, sin escrituras ni cobros atribuidos
  await expect(week.getByRole('img',{name:'Cobro: Pagada',exact:true})).toHaveCount(1)
  await expect(week.getByRole('img',{name:'Cobro: Parcialmente pagada',exact:true})).toHaveCount(1)
  await expect(week.getByRole('img',{name:'Cobro: Pendiente',exact:true})).toHaveCount(1)
- await page.getByRole('button',{name:'Abonos',exact:true}).click()
+ await page.getByRole('button',{name:'Sólo abonos',exact:true}).click()
  await expect(week.locator('.m05-booking')).toHaveCount(1)
  await expect(week.getByRole('img',{name:'Cobro: Pendiente',exact:true})).toHaveCount(1)
  expect(writes).toEqual([])
