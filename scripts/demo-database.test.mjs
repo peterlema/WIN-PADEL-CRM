@@ -161,6 +161,23 @@ assert.equal((await call('bar.inventory.cash.state')).shift,null)
  assert.equal((await getFixed(remoteDay))[0].status,'CANCELLED')
  assert.deepEqual(await preserved(),unchanged)
 
+
+ // Neither reservations nor classes may be confirmed before their start.
+ const notStarted=await call('calendar.create',{...reservation,requestId:uuid(),date:tomorrow,court:'C2',start:'20:00',duration:60},rec)
+ await assert.rejects(()=>call('calendar.confirm',{requestId:uuid(),id:notStarted.id},rec),/ACTIVITY_NOT_FINISHED/)
+ const clockNow=await sql("select extract(hour from now() at time zone 'America/Argentina/Buenos_Aires')::int*60+extract(minute from now() at time zone 'America/Argentina/Buenos_Aires')::int v")
+ const minuteStart=Math.floor((clockNow-15)/15)*15
+ if(minuteStart>=480&&minuteStart+60<=1500){
+  const runningStart=String(Math.floor(minuteStart/60)%24).padStart(2,'0')+':'+String(minuteStart%60).padStart(2,'0')
+  const running=await call('calendar.create',{...reservation,requestId:uuid(),date:day,court:'C2',start:runningStart,duration:60},rec)
+  assert.ok(Date.parse(running.startsAt)<Date.now()&&Date.parse(running.endsAt)>Date.now())
+  const financialBefore=await preserved(),confirmation={requestId:uuid(),id:running.id}
+  assert.equal((await call('calendar.confirm',confirmation,rec)).status,'PERFORMED')
+  await call('calendar.confirm',confirmation,rec)
+  assert.equal(await sql('select count(*)::int v from public.win_ops_records where booking_id=$1',[running.id]),1)
+  assert.deepEqual(await preserved(),financialBefore)
+ }
+
 await db.close()
 const clean=new PGlite({extensions:{btree_gist,pgcrypto}})
 await initializeDemo(clean,source)
