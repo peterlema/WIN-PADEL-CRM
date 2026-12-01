@@ -153,7 +153,7 @@ assert.equal((await call('bar.inventory.cash.state')).shift,null)
  let firstNow=(await getFixed(fixedStart))[0]
  await call('calendar.class.series.update',{...roster,requestId:uuid(),revision:firstNow.revision,lesson:{...firstNow.lesson,participants:3}},rec)
  assert.equal((await getFixed(nextFixedDay))[0].lesson.participants,1)
- await assert.rejects(()=>call('calendar.class.series.update',{...roster,requestId:uuid(),revision:(await getFixed(fixedStart))[0].revision,lesson:{participants:5,classKind:'TRADICIONAL'}},rec),/COACH_INVALID/)
+ await assert.rejects(async()=>call('calendar.class.series.update',{...roster,requestId:uuid(),revision:(await getFixed(fixedStart))[0].revision,lesson:{participants:5,classKind:'TRADICIONAL'}},rec),/COACH_INVALID/)
  const endFrom=(await getFixed(remoteDay))[0]
  await call('calendar.class.series.end',{requestId:uuid(),id:endFrom.id,note:'Finaliza el grupo semanal'},rec)
  assert.equal((await getFixed(remoteDay))[0].status,'CANCELLED')
