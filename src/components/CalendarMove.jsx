@@ -92,8 +92,8 @@ export function MoveActivityDialog({booking,initialTarget,rows,settings,now,busy
    <h3>{booking.name}</h3>
    {error&&<p className="error" role="alert">{error}</p>}{uncertain}
    <dl className="m05-move-comparison"><dt>Antes</dt><dd>{format(booking)}</dd><dt>Después</dt><dd>{format(target)}</dd></dl>
-   <fieldset disabled={busy} className="m05-move-fields"><label>Fecha<input type="date" required value={target.date} disabled={booking.kind==='ABONO'} onChange={e=>change({date:e.target.value})}/></label><CourtPicker value={target.court} onChange={court=>change({court})}/><TimePicker label="Nuevo inicio" value={target.start} required onChange={start=>change({start})}/><EndTime date={target.date} start={target.start} duration={booking.duration}/></fieldset>
-   {booking.kind==='ABONO'&&<p className="m05-warning">Sólo esta fecha del abono. La cancha y el horario de las otras semanas se conservan. Cambiar el abono semanal requiere una gestión aparte.</p>}
+   <fieldset disabled={busy} className="m05-move-fields"><label>Fecha<input type="date" required value={target.date} onChange={e=>change({date:e.target.value})}/></label><CourtPicker value={target.court} onChange={court=>change({court})}/><TimePicker label="Nuevo inicio" value={target.start} required onChange={start=>change({start})}/><EndTime date={target.date} start={target.start} duration={booking.duration}/></fieldset>
+   {booking.kind==='ABONO'&&<p className="m05-warning">Sólo esta fecha del abono. La cancha y el horario de las otras semanas se conservan. Podés cambiar el día de esta fecha sin modificar la serie semanal.</p>}
    <p className={problem?'m05-warning':'m05-help'} role="status">{problem||'Se conserva la duración de '+booking.duration+' minutos, el precio acordado y los pagos. La disponibilidad se vuelve a validar al confirmar.'}</p>
   </form>
  </Modal>
