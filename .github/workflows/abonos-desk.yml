@@ -1,0 +1,41 @@
+name: Verificar agenda de abonos
+on:
+  push:
+    branches: [main, feature/abonos-agenda]
+concurrency:
+  group: abonos-desk-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  abonos:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated
+          POSTGRES_DB: abonos_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/abonos-desk.test.mjs
+      - run: npm install --no-save --package-lock=false pg@8.16.3 @playwright/test@1.56.1
+      - run: node scripts/abonos-desk.test.mjs
+        env:
+          ABONOS_TEST_DATABASE_URL: postgresql://postgres:isolated@127.0.0.1:5432/abonos_test
+      - run: npm run test:calendar-move
+      - run: npm run build
+      - run: npx playwright install --with-deps chrome webkit
+      - run: npx playwright test --config=playwright.abonos.config.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: abonos-desk-browser
+          path: test-results/

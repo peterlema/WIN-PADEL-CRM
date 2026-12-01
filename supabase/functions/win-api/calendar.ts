@@ -1,4 +1,8 @@
 const messages: Record<string,string> = {
+ ABONO_NOTE_REQUIRED:'Escribí una nota de hasta 1.000 caracteres.',ABONO_NOTE_DATE_INVALID:'La fecha debe corresponder a una ocurrencia de este abono.',
+ ABONO_EXISTING_CUSTOMER_REQUIRED:'Buscá y seleccioná una ficha de cliente existente.',ABONO_INTEREST_EXISTS:'Este cliente ya está en la lista de este turno.',
+ ABONO_NOTE_IMMUTABLE:'Las notas se conservan. Agregá una nueva para aclarar o corregir la anterior.',
+
  IMPORT_DISABLED:'La importación automática fue retirada. Cargá los datos manualmente desde Calendario.',CLASS_SERIES_INVALID:'Elegí fecha inicial futura y una fecha final dentro de un año para repetir la clase.',
  IMPORT_STATUS_INVALID:'Revisá el estado permitido para esta fila.',IMPORT_ROW_NOT_FOUND:'La fila ya no está disponible. Actualizá la importación.',IMPORT_EDIT_AT_ORIGIN:'Este registro ya está incorporado. Editalo desde Clientes o desde su próxima fecha en Calendario.',
  MOVE_CLASS_RATE_CHANGE:'La nueva fecha cambia la tarifa o remuneración de la clase. Revisá el acuerdo desde Editar actividad; el movimiento no se guardó.',
