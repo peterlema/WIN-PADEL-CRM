@@ -15,6 +15,11 @@ declare s public.win_fixed_classes;first_ date;last_ date;tm integer;dur integer
 begin
  perform pg_catalog.pg_advisory_xact_lock(438011,2);
  if tg_table_name='win_court_bookings' then
+  if tg_op='UPDATE' then
+   if old.lesson ? 'fixedSeriesId' and (new.business_date<>old.business_date or new.start_time<>old.start_time or new.duration_min<>old.duration_min or new.court<>old.court or new.teacher_id is distinct from old.teacher_id) then
+    new.lesson=new.lesson||jsonb_build_object('fixedSeriesOverride',true);
+   end if;
+  end if;
   if new.status<>'CONFIRMED' then return new;end if;
   first_=new.business_date;last_=first_;tm=public.win_abono_minutes_(new.start_time);dur=new.duration_min;day_=extract(isodow from first_);sid=new.lesson->>'fixedSeriesId';
  else
