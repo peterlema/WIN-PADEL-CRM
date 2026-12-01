@@ -23,6 +23,12 @@ jobs:
             cp supabase/operations/reception-parity.sql "$generated"
             echo "GENERATED_MIGRATION=$generated"
           fi
+      - name: Generar migración retroactiva con CLI
+        run: |
+          npx --yes supabase@2.65.5 migration new win_calendar_past
+          generated=$(ls supabase/migrations/*_win_calendar_past.sql)
+          cp supabase/operations/calendar-past.sql "$generated"
+          echo "GENERATED_PAST_MIGRATION=$generated"
       - run: node scripts/demo-database.test.mjs
       - run: npm run build
       - run: npm install --no-save --package-lock=false playwright@1.56.1
