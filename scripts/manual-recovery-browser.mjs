@@ -39,11 +39,12 @@ try{
  await dialog.getByLabel('Fecha',{exact:true}).fill('2030-01-07');
  await dialog.getByLabel('Profesor',{exact:true}).selectOption('t1');
  await dialog.getByLabel('Repetir esta clase semanalmente').check();
- await dialog.getByLabel('Repetir hasta',{exact:true}).fill('2030-01-21');
+ assert.equal(await dialog.getByLabel('Repetir hasta',{exact:true}).count(),0);
+ assert.equal(await dialog.getByText(/Clase fija semanal sin vencimiento/).count(),1);
  await dialog.getByRole('button',{name:'Programar clase',exact:true}).click();
  await page.getByText('Cambios guardados.',{exact:true}).waitFor();
  const created=requests.find(p=>p.action==='calendar.class.series.create');
- assert.ok(created?.requestId);assert.equal(created.classUntil,'2030-01-21');assert.equal(created.kind,'CLASE');
+ assert.ok(created?.requestId);assert.equal(created.classUntil,null);assert.equal(created.kind,'CLASE');
  assert.equal(await page.getByRole('button',{name:'Revisar importación',exact:true}).count(),0);
  assert.equal(await page.getByRole('button',{name:'Abonos semanales',exact:true}).count(),0);
  await page.getByRole('button',{name:'Clientes',exact:true}).click();
