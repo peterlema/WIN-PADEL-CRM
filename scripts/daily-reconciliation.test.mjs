@@ -5,6 +5,7 @@ import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist'
 import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto'
 import {initializeDemo} from '../src/demo/schema.js'
 import {rpcFor} from '../src/demo/rpcRoute.js'
+import {initialReceptionCategory} from '../src/receptionCategories.js'
 const db=new PGlite({extensions:{btree_gist,pgcrypto}})
 const source=p=>readFileSync(new URL('../supabase/'+p,import.meta.url),'utf8')
 await initializeDemo(db,source)
@@ -71,7 +72,9 @@ try{
  await assert.rejects(()=>call('ops.daily.export',{requestId:uuid(),date:day},bar),/NOT_AUTHORIZED/)
  assert.deepEqual(await financial(),beforeExport)
  const reopened=await call('ops.control',{requestId:uuid(),operation:'open',date:day,cash:92000})
- await call('ops.save',{requestId:uuid(),shiftId:reopened.id,type:'OTRO',date:day,cash:100,note:'Ingreso posterior aislado'},rec)
+ const other=await call('ops.save',{requestId:uuid(),shiftId:reopened.id,type:'OTRO',date:day,cash:100,category:initialReceptionCategory('OTRO'),note:'Ingreso posterior aislado'},rec)
+ const otherHistory=(await call('ops.history',{start:day,end:day,category:'Otros ingresos',includeActivity:false},rec)).rows
+ assert.ok(otherHistory.some(r=>r.note==='Ingreso posterior aislado'))
  await call('ops.control',{requestId:uuid(),operation:'close',shiftId:reopened.id,cash:92100,transfer:0,count:0})
  await call('ops.control',{requestId:uuid(),operation:'day',date:day,transfer:50000,count:1})
  assert.equal((await call('ops.daily.preview',{date:day})).changed,true)
@@ -81,6 +84,8 @@ try{
  const beforeReexport=await financial()
  const next=await call('ops.daily.export',{requestId:uuid(),date:day,fingerprint:latest,confirmReexport:true})
  assert.equal(Number(next.totals.result),94100)
+ assert.ok(next.rows.some(r=>r.category==='OTRO'&&Number(r.amount)===100))
+ assert.ok(!next.rows.some(r=>r.category==='Artículos de limpieza'&&r.kind==='SALE'))
  assert.notEqual(next.fingerprint,journal.fingerprint)
  assert.equal(Number(await sql("select count(*) v from win_cash_audit where action='DAILY_EXPORT'")),2)
  assert.deepEqual(await financial(),beforeReexport)

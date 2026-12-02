@@ -1,4 +1,5 @@
 import ReceiptSharing from '../components/ReceiptSharing.jsx'
+import {expenseCategories as categories,initialReceptionCategory} from '../receptionCategories.js'
 import ReceptionTools from '../components/ReceptionTools.jsx'
 import {addDays} from '../calendarUtils.js'
 import {sessionStore} from '../environment.js'
@@ -16,7 +17,6 @@ const clock=()=>new Intl.DateTimeFormat('en-GB',{timeZone:'America/Argentina/Bue
 const when=s=>s?new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(s)):'—'
 const num=value=>parseMoneyInput(value,{empty:0})
 const types={ACTIVITY_EVENT:'Anotación de calendario',RESERVA:'Reserva regular',ABONO:'Abono',CLASE:'Clase',RENDICION:'Rendición',EVENTO:'Evento / Cancha abierta',TIENDA:'Tienda',GASTO:'Gasto',RETIRO:'Retiro',OTRO:'Otros ingresos',SALE:'Venta',EXPENSE:'Gasto',WITHDRAWAL:'Retiro',DEPOSIT:'Otros ingresos',REFUND:'Devolución',ADJUSTMENT:'Ajuste'}
-const categories=['Artículos de limpieza','Bar / Compras','Inversión / Equipamiento pádel','Inversión / Equipamiento club','Mantenimiento y reparaciones / Gastos menores','Otros gastos']
 const uuid=()=>crypto.randomUUID()
 const ops=(action,data={})=>{if(action==='control'){const {action:operation,...rest}=data;return callApi('ops.control',{...rest,operation})}return callApi('ops.'+action,data)}
 const courtNames=['C4','C3','C2','C1']
@@ -63,7 +63,7 @@ export default function OperationalReception({user,onLogout}){
   setFilter(f=>({...f,start,end,shiftId,offset:0}))
  }
  function choose(type){if(!sh||busy||uncertain)return;if(form?.type===type){setForm(null);return}request.current=uuid();setError('');setSuccess('');setDetail(null);setQuote(null);setBalance(null)
-  setForm({type,shiftId:sh.id,date:sh.business_date,start:'08:00',duration:type==='EVENTO'?180:60,courts:['C1'],played:true,cash:'',transfer:'',refundCash:'',note:'',category:type==='EVENTO'?'Cancha abierta':categories[0],teacherId:'',participants:type==='CLASE'?1:'',classKind:'TRADICIONAL',exception:false,exceptionReason:'',reviewNote:'',gross:'',teacherPay:'',winAmount:'',activityValue:'',allocations:{},receipts:[],bookingId:'',abonoId:'',paymentDate:''})
+  setForm({type,shiftId:sh.id,date:sh.business_date,start:'08:00',duration:type==='EVENTO'?180:60,courts:['C1'],played:true,cash:'',transfer:'',refundCash:'',note:'',category:initialReceptionCategory(type),teacherId:'',participants:type==='CLASE'?1:'',classKind:'TRADICIONAL',exception:false,exceptionReason:'',reviewNote:'',gross:'',teacherPay:'',winAmount:'',activityValue:'',allocations:{},receipts:[],bookingId:'',abonoId:'',paymentDate:''})
 
  }
  function link(id){const b=context?.agenda.find(x=>x.id===id);setForm(f=>b?{...f,bookingId:b.abonoId?'':id,abonoId:b.abonoId||'',courts:[b.court],start:b.start,duration:b.duration,note:b.name,cash:'',transfer:''}:{...f,bookingId:'',note:''})}

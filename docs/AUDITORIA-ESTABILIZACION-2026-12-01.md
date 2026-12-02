@@ -15,6 +15,10 @@ la revisión, y autonomía operativa de Recepción, hasta `99986505` (v0.24.7).
   sin acceso al Bar. Esa sección se oculta ante una denegación explícita;
   otros errores de consulta se siguen mostrando.
 
+- Al probar la pantalla publicada, “Otros ingresos” heredaba la categoría de
+  gastos “Artículos de limpieza”. Se limita la categoría inicial de gastos a
+  su formulario; la regresión verifica historial y asiento resultantes.
+
 ## Paridad del asiento diario
 
 El CSV de movimientos existente se conserva y ahora incluye un identificador
@@ -62,6 +66,11 @@ que ninguna fila de 18 tablas operativas protegidas cambie. No modifica
 cuentas de usuario ni permisos de empleados. Se respaldaron las definiciones
 anteriores y win-api v32 antes de desplegar v33. Los controles de seguridad,
 rendimiento y salud no devolvieron advertencias tras aplicar la corrección.
+
+La demo publicada v0.24.8 también completó ingreso → cierre sin diferencias →
+conciliación → asiento → descarga. Se verificó el XLSX descargado: ZIP/CRC
+válidos e importe numérico exacto de $1.500. La corrección de categoría de
+formulario se publica en v0.24.9.
 
 ## Límites de validación
 
