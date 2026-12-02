@@ -1,4 +1,6 @@
 const messages: Record<string,string> = {
+ ATTENDANCE_INVALID:'Elegí si la actividad está programada o realizada.',
+ ACTIVITY_FINANCIAL_REVIEW:'Esta actividad tiene dinero en el mismo asiento. Revisá sus cobros antes de desmarcarla; no se modificó la caja.',
  ABONO_NOTE_REQUIRED:'Escribí una nota de hasta 1.000 caracteres.',ABONO_NOTE_DATE_INVALID:'La fecha debe corresponder a una ocurrencia de este abono.',
  ABONO_EXISTING_CUSTOMER_REQUIRED:'Buscá y seleccioná una ficha de cliente existente.',ABONO_INTEREST_EXISTS:'Este cliente ya está en la lista de este turno.',
  ABONO_NOTE_IMMUTABLE:'Las notas se conservan. Agregá una nueva para aclarar o corregir la anterior.',
