@@ -8,7 +8,7 @@ test('estado de clase sólo se guarda con Guardar; X, Escape y Cancelar descarta
  await page.getByRole('navigation',{name:'Secciones'}).getByRole('link',{name:'Calendario',exact:true}).click()
  const fixture=await page.evaluate(async()=>{
   const {callApi}=await import('/src/api.js'),{today,addDays}=await import('/src/calendarUtils.js')
-  const date=addDays(today(),-1),ctx=await callApi('calendar.context',{date}),teacher=ctx.coaches.find(t=>t.active)
+  const date=addDays(today(),-1),ctx=(await callApi('calendar.range',{start:date,end:date})).context,teacher=ctx.coaches.find(t=>t.active)
   const b=await callApi('calendar.create',{requestId:crypto.randomUUID(),kind:'CLASE',date,court:'C4',start:'10:00',duration:60,teacherId:teacher.id,lesson:{participants:2,classKind:'TRADICIONAL'}})
   return {id:b.id,date}
  })
