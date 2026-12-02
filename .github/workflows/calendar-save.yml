@@ -1,0 +1,45 @@
+name: Verificar guardado y corrección de actividad
+on:
+  push:
+    branches: [main, fix/calendar-save]
+concurrency:
+  group: calendar-save-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  autonomy:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated
+          POSTGRES_DB: autonomy_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/calendar-attendance-save.test.mjs
+      - run: npm install --no-save --package-lock=false pg@8.16.3 @playwright/test@1.56.1
+      - run: node scripts/calendar-attendance-save.test.mjs
+        env:
+          ATTENDANCE_TEST_DATABASE_URL: postgresql://postgres:isolated@127.0.0.1:5432/autonomy_test
+      - run: node scripts/mixed-agreed-total.test.mjs
+      - run: npm run test:demo
+      - run: npm run test:calendar-move
+      - run: npm run build
+      - name: Usar espejo de Ubuntu disponible para los navegadores
+        run: printf '%s\n' 'http://azure.archive.ubuntu.com/ubuntu' | sudo tee /etc/apt/apt-mirrors.txt
+      - run: npx playwright install --with-deps chrome webkit
+      - run: npx playwright test --config=playwright.attendance.config.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: calendar-save-browser
+          path: test-results/
