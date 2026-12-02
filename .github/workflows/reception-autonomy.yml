@@ -1,7 +1,7 @@
 name: Verificar autonomía de Recepción
 on:
   push:
-    branches: [main, fix/reception-autonomy]
+    branches: [main, fix/reception-autonomy, fix/classes-indefinite]
 concurrency:
   group: reception-autonomy-${{ github.ref }}
   cancel-in-progress: true
