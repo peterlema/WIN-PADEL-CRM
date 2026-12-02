@@ -1,4 +1,6 @@
 const messages:Record<string,string>={
+ DAILY_EXPORT_CHANGED:'La jornada cambió desde la consulta. Volvé a revisar el asiento antes de descargarlo.',
+ DAILY_EXPORT_BLOCKED:'La jornada cambió o todavía no está conciliada. Volvé a revisar el asiento diario.',DAILY_REEXPORT_REQUIRED:'La jornada cambió desde la última exportación. Revisá lo ya pegado en Excel y confirmá la nueva versión.',
  RECEPTION_REQUEST_INVALID:'Revisá la solicitud, fecha, importe y medio de cobro.',REAL_RECEIPT_REQUIRED:'Seleccioná un cobro real que coincida en importe, medio y fecha. La revisión no registra otro ingreso.',REASON_REQUIRED:'Explicá el motivo con al menos cinco caracteres.',STALE_REVISION:'La clase cambió desde la solicitud. Revisá la actividad y prepará una nueva propuesta.',
  SESSION_INVALID:'La sesión expiró. Volvé a ingresar.',NOT_AUTHORIZED:'No tenés permisos para esta operación.',
  SHIFT_NOT_OPEN:'La caja original ya está cerrada. Actualizá el estado; no se reasignó el formulario a otra caja.',SHIFT_ALREADY_OPEN:'Ya hay una caja abierta.',

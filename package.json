@@ -1,7 +1,7 @@
 {
   "name": "win-padel-crm",
   "private": true,
-  "version": "0.24.7",
+  "version": "0.24.8",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -25,7 +25,8 @@
     "test:first-migration": "node supabase/tests/first-migration.test.mjs && python3 scripts/test_first_migration.py",
     "test:manual": "node supabase/tests/manual-recovery.test.mjs",
     "test:demo": "node scripts/demo-database.test.mjs",
-    "test:reception-stabilization": "node scripts/calendar-reception-stabilization.test.mjs"
+    "test:reception-stabilization": "node scripts/calendar-reception-stabilization.test.mjs",
+    "test:daily-reconciliation": "node scripts/daily-reconciliation.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

@@ -9,10 +9,12 @@ import {money,number} from '../calendarUtils.js'
 import Modal from './Modal.jsx'
 
 export function CalendarBar({booking,onChanged}){
+ const [denied,setDenied]=useState(false)
  const [orders,setOrders]=useState(null),[payment,setPayment]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  async function load(){const r=await callApi('bar.court.pending',{court:booking.court,date:booking.date,start:booking.start});setOrders(r.orders||[])}
- useEffect(()=>{let alive=true;callApi('bar.court.pending',{court:booking.court,date:booking.date,start:booking.start}).then(r=>alive&&setOrders(r.orders||[])).catch(e=>alive&&setError(e.message));return()=>{alive=false}},[booking.id])
+ useEffect(()=>{let alive=true;callApi('bar.court.pending',{court:booking.court,date:booking.date,start:booking.start}).then(r=>alive&&setOrders(r.orders||[])).catch(e=>{if(alive){if(e.status===403||e.code==='NOT_AUTHORIZED')setDenied(true);else setError(e.message)}});return()=>{alive=false}},[booking.id])
  async function pay(e){e.preventDefault();if(busy)return;setBusy(true);setError('');try{await callApi('bar.order.pay',{requestId:payment.requestId,orderId:payment.id,amount:number(payment.amount),method:payment.method});setPayment(null);await load();onChanged()}catch(e){setError(e.message+' Revisá la caja antes de volver a intentar.')}finally{setBusy(false)}}
+ if(denied)return null
  return <section className="m05-detail"><h3>Bar / Buffet · cuenta del turno</h3>{error&&<p className="error">{error}</p>}{orders===null&&!error&&<p>Consultando consumos…</p>}{orders?.length===0&&<p>No hay consumos pendientes asociados.</p>}{orders?.map(o=><div className="m05-heading" key={o.id}><span>{o.description} · {money(o.balance)}</span><button type="button" className="secundario" onClick={()=>setPayment({id:o.id,amount:moneyInputValue(o.balance),method:'CASH',requestId:crypto.randomUUID()})}>Cobrar Bar</button></div>)}{payment&&<form onSubmit={pay}><label>Importe recibido ($)<MoneyInput inputMode="decimal" required value={payment.amount} onChange={e=>setPayment({...payment,amount:e.target.value})}/></label><label>Medio<select value={payment.method} onChange={e=>setPayment({...payment,method:e.target.value})}><option value="CASH">Efectivo</option><option value="TRANSFER">Transferencia</option><option value="CARD">Tarjeta</option></select></label><button disabled={busy}>Confirmar cobro del Bar</button></form>}<small>Los consumos del Bar se cobran por separado y conservan su propia referencia.</small></section>
 }
 

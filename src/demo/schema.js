@@ -53,6 +53,7 @@ export async function initializeDemo(db,source){
  await db.exec(await source('operations/abonos-desk.sql'))
  await db.exec(await source('operations/reception-flow.sql'))
  await db.exec(await source('operations/reception-autonomy.sql'))
+ await db.exec(await source('operations/daily-reconciliation.sql'))
  await db.exec(await source('operations/receipt-sharing.sql'))
  await db.exec(await source('operations/mixed-agreed-total.sql'))
  await db.exec(`update public.win_products set name=case when name='Villa Manaos' then 'Agua Manaos' else name end,sale_price=2000,unit_cost=800,automatic_unit_cost=800,stock_configured=false,stock_min=5,cost_is_provisional=true;
