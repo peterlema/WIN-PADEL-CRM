@@ -1,0 +1,55 @@
+import {test,expect} from '@playwright/test'
+test('rendición compacta: historial diario, borrador descartable y cobro mixto explícito',async({page})=>{
+ const external=[],errors=[]
+ page.on('pageerror',e=>errors.push(e.message))
+ await page.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!=='http://127.0.0.1:5198'){external.push(u.origin+u.pathname);return route.abort()}return route.continue()})
+ await page.goto('/#/demo/caja')
+ await expect(page.getByRole('heading',{name:'Turno de Administración demo',exact:true})).toBeVisible({timeout:120000})
+ const seed=await page.evaluate(async()=>{
+  const {callApi}=await import('/src/api.js'),{today,addDays}=await import('/src/calendarUtils.js')
+  const date=addDays(today(),-1),teacher=(await callApi('ops.context',{date:today()})).coaches.find(c=>c.active)
+  for(const [start,participants] of [['08:00',2],['09:00',2],['10:00',1]]){
+   const b=await callApi('calendar.create',{requestId:crypto.randomUUID(),kind:'CLASE',date,court:'C1',start,duration:60,teacherId:teacher.id,lesson:{participants,classKind:'TRADICIONAL'}})
+   await callApi('calendar.confirm',{requestId:crypto.randomUUID(),id:b.id})
+  }
+  return {teacher,date}
+ })
+ await page.getByLabel('Perfil de prueba',{exact:true}).selectOption('RECEPTION')
+ const before=await page.evaluate(async()=>{const {demoDatabase}=await import('/src/demo/database.js');return (await(await demoDatabase()).query('select (select count(*)::int from win_cash_movements) cash,(select count(*)::int from win_bar_stock_movements) stock')).rows[0]})
+ const open=async()=>{
+  await page.getByRole('button',{name:'+ Rendición',exact:true}).click()
+  const modal=page.getByRole('dialog',{name:'Rendición',exact:true})
+  await expect(modal.getByRole('combobox',{name:'Profesor',exact:true})).toContainText(seed.teacher.name)
+  await modal.getByRole('combobox',{name:'Profesor',exact:true}).selectOption(seed.teacher.id)
+  await expect(modal.getByText('Pendiente por jornadas',{exact:true})).toBeVisible()
+  return modal
+ }
+ let modal=await open()
+ await expect(modal.getByLabel('Efectivo recibido del profesor ($)',{exact:true})).toBeInViewport()
+ await expect(modal.getByLabel('Transferencia recibida ($)',{exact:true})).toBeInViewport()
+ await modal.getByRole('button',{name:'Ver historial de clases',exact:true}).click()
+ const history=page.getByRole('dialog',{name:'Historial de clases · '+seed.teacher.name,exact:true})
+ await expect(history.getByText(/2 clases de 2 alumnos/)).toBeVisible({timeout:30000})
+ await expect(history.getByText(/1 clase de 1 alumno/)).toBeVisible()
+ await history.locator('summary').click()
+ await expect(history.getByRole('cell',{name:/08:00 · C1/})).toBeVisible()
+ await expect(history.getByRole('cell',{name:/09:00 · C1/})).toBeVisible()
+ await history.getByRole('button',{name:'Volver a la rendición',exact:true}).click()
+ await modal.getByLabel('Efectivo recibido del profesor ($)',{exact:true}).fill('123')
+ await modal.getByRole('button',{name:'Cerrar ventana',exact:true}).click()
+ expect(await page.evaluate(async()=>{const {demoDatabase}=await import('/src/demo/database.js');return (await(await demoDatabase()).query('select (select count(*)::int from win_cash_movements) cash,(select count(*)::int from win_bar_stock_movements) stock')).rows[0]})).toEqual(before)
+ modal=await open()
+ await expect(modal.getByLabel('Efectivo recibido del profesor ($)',{exact:true})).toHaveValue('')
+ await modal.getByLabel('Efectivo recibido del profesor ($)',{exact:true}).fill('20.000')
+ await modal.getByLabel('Transferencia recibida ($)',{exact:true}).fill('10.000')
+ await modal.getByRole('button',{name:'Asignar recibido a pendientes',exact:true}).click()
+ await expect(modal.getByRole('button',{name:'Guardar rendición',exact:true})).toBeEnabled()
+ await expect(modal.getByRole('button',{name:'Guardar rendición',exact:true})).toBeInViewport()
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ await page.screenshot({path:test.info().outputPath('rendicion-compacta.png')})
+ await modal.getByRole('button',{name:'Guardar rendición',exact:true}).click()
+ await expect(page.getByRole('dialog',{name:'Rendición',exact:true})).toHaveCount(0)
+ await expect(page.getByRole('button',{name:/Transferencias recibidas \$10\.000/})).toBeVisible()
+ expect(await page.evaluate(async()=>{const {demoDatabase}=await import('/src/demo/database.js');return (await(await demoDatabase()).query("select count(*)::int n,sum(cash+transfer)::numeric total from win_ops_records where type='RENDICION' and status='ACTIVE'")).rows[0]})).toEqual({n:1,total:'30000.00'})
+ expect(external).toEqual([]);expect(errors).toEqual([])
+})

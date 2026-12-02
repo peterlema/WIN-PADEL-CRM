@@ -1,0 +1,33 @@
+name: Verificar rendición e historial docente
+on:
+  push:
+    branches: [main, improvement/settlement-workbench]
+  pull_request:
+concurrency:
+  group: settlement-workbench-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  settlement:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:settlement
+      - run: npm run test:demo
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - name: Usar espejo de Ubuntu disponible para los navegadores
+        run: printf '%s\n' 'http://azure.archive.ubuntu.com/ubuntu' | sudo tee /etc/apt/apt-mirrors.txt
+      - run: npx playwright install --with-deps chrome webkit
+      - run: npx playwright test --config=playwright.settlement.config.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: settlement-workbench-browser
+          path: test-results/
