@@ -7,4 +7,4 @@ export function barDateTime(value){
  return p.day+'/'+p.month+'/'+p.year+' '+p.hour+':'+p.minute
 }
 export const barMethods=[['CASH','Efectivo'],['TRANSFER','Transferencia'],['CARD','Tarjeta']]
-export const barKind={SALE:'Cobro de venta',PURCHASE_PAYMENT:'Pago a proveedor',EXPENSE:'Gasto',WITHDRAWAL:'Retiro'}
+export const barKind={REFUND:'Devolución',REVERSAL:'Reversión auditada',CORRECTION:'Cobro corregido',SALE:'Cobro de venta',PURCHASE_PAYMENT:'Pago a proveedor',EXPENSE:'Gasto',WITHDRAWAL:'Retiro'}

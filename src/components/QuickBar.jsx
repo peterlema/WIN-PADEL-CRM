@@ -32,6 +32,7 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
  const [category,setCategory]=useState('Todas')
+ const [subcategory,setSubcategory]=useState('Todas')
  const [search,setSearch]=useState('')
  const [cart,setCart]=useState({})
  const [destination,setDestination]=useState('IMMEDIATE')
@@ -102,10 +103,11 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
  }
  useEffect(()=>{if(destination==='COURT'||cliente==='COURT')loadCourts(day)},[day,loadCourts,destination,cliente])
 
- const all=products.filter(p=>p.active)
+ const all=products.filter(p=>p.active&&!p.draft&&p.sellable!==false)
  const categories=['Todas',...new Set(all.map(p=>p.category||'Otros'))]
+ const subcategories=['Todas',...new Set(all.filter(p=>category==='Todas'||p.category===category).map(p=>p.subcategory).filter(Boolean))]
  const hasPrice=p=>p.salePrice!=null&&Number(p.salePrice)>0
- const matching=all.filter(p=>(category==='Todas'||p.category===category)&&[p.name,p.variant].join(' ').toLowerCase().includes(search.toLowerCase()))
+ const matching=all.filter(p=>(category==='Todas'||p.category===category)&&(subcategory==='Todas'||p.subcategory===subcategory)&&[p.name,p.variant].join(' ').toLowerCase().includes(search.toLowerCase()))
  // Con precio primero; los que no tienen precio no se pueden vender: el empleado los ve aparte, sin botones apagados.
  const shown=soloVenta?matching.filter(hasPrice):[...matching.filter(hasPrice),...matching.filter(p=>!hasPrice(p))]
  const sinPrecio=matching.filter(p=>!hasPrice(p))
@@ -183,18 +185,18 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
  return <div className={'bar-pos'+(soloVenta?' bar-pos-solo':'')}>
   <div className="bar-pos-main">
   <section className="win-bar-card bar-pos-catalogo">
-   <div className="win-bar-row"><div><h3>{soloVenta?'Vender':'Venta rápida por productos'}</h3>{!soloVenta&&<p className="win-bar-muted">Elegí una categoría y tocá cada bebida. El precio se toma de Stock.</p>}</div>
+   <div className="win-bar-row"><div><h3>{soloVenta?'Vender':'Venta rápida por productos'}</h3>{!soloVenta&&<p className="win-bar-muted">Elegí una categoría y tocá cada producto. El precio se toma de Stock.</p>}</div>
     <div className="bar-pos-head-actions"><span className={'win-bar-status'+(shift?' abierta':shift===null?' cerrada':'')}>{loading?'Cargando…':shift?'Caja abierta':'Caja cerrada'}</span><button type="button" className="secundario" onClick={refresh} disabled={busy||loading}>Actualizar</button></div></div>
    {error&&<p className="win-bar-message" role="alert">{error}</p>}
    {notice&&<p className="win-bar-message good" role="status">{notice}</p>}
    {uncertain&&<div className="win-bar-warning"><p>Conservamos el identificador y los datos de la operación. La consulta comprueba esa misma solicitud; no crea una venta nueva.</p><button type="button" disabled={busy} onClick={()=>recoverLast(false)}>Consultar resultado</button>{recoveryStatus==='NOT_FOUND'&&<button type="button" disabled={busy} onClick={()=>recoverLast(true)}>Reintentar misma operación</button>}</div>}
    <div className="bar-pos-toolbar">
-    <div className="bar-pos-filters">{categories.map(x=><button key={x} type="button" aria-pressed={category===x} onClick={()=>setCategory(x)}>{x}</button>)}</div>
-    <input className="bar-pos-search-input" type="search" aria-label="Buscar producto" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar: Gatorade, Coca…" />
+    <div className="bar-pos-filters">{categories.map(x=><button key={x} type="button" aria-pressed={category===x} onClick={()=>{setCategory(x);setSubcategory('Todas')}}>{x}</button>)}</div>
+    <select aria-label="Subcategoría de Venta rápida" value={subcategory} onChange={e=>setSubcategory(e.target.value)}>{subcategories.map(s=><option key={s} value={s}>{s==='Todas'?'Todas las subcategorías':s}</option>)}</select><input className="bar-pos-search-input" type="search" aria-label="Buscar producto" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar: Gatorade, Coca…" />
    </div>
    <div className="bar-pos-products">{shown.map(p=><button className="bar-pos-product" type="button" key={p.id} disabled={busy||uncertain||p.salePrice==null||Number(p.salePrice)<=0||(p.stockKnown&&p.stock<=0)} onClick={()=>put(p)}>
     <span className="bar-pos-name">{p.name}</span>{p.variant&&<small>{p.variant}</small>}
-    <strong>{hasPrice(p)?MONEY(p.salePrice):'Sin precio'}</strong><small>{p.stockKnown?p.stock+' disponibles':'Sin conteo'}</small>
+    <strong>{hasPrice(p)?MONEY(p.salePrice):'Sin precio'}</strong><small>{p.stockTracked===false?'Preparado · sin control de stock':p.stockKnown?p.stock+' disponibles':'Sin conteo'}</small>
     {cart[p.id]>0&&<b className="bar-pos-badge">{cart[p.id]}</b>}
    </button>)}</div>
    {!loading&&!shown.length&&<p className="win-bar-empty">No hay productos para vender con este filtro.</p>}
@@ -202,7 +204,7 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
   </section>
   <section className="win-bar-card bar-pos-carrito">
    <div className="win-bar-row"><h3>Carrito <span className="bar-pos-count">{items.reduce((n,p)=>n+p.quantity,0)} unidades</span></h3>{items.length>0&&<button type="button" className="enlace" disabled={busy||uncertain} onClick={()=>setCart({})}>Vaciar</button>}</div>
-   {!items.length?<p className="win-bar-empty">Tocá una bebida para agregarla.</p>:<div className="bar-pos-cart">
+   {!items.length?<p className="win-bar-empty">Tocá un producto para agregarlo.</p>:<div className="bar-pos-cart">
     {items.map(p=><div className="bar-pos-cart-line" key={p.id}><div><strong>{p.name}{p.variant?' · '+p.variant:''}</strong><small>{MONEY(applied(p))} c/u{destination==='ACCOUNT'?' · Precio de la cuenta':''}</small></div><div className="bar-pos-qty"><button type="button" disabled={busy||uncertain} onClick={()=>changeQty(p.id,-1)}>−</button><b>{p.quantity}</b><button type="button" onClick={()=>changeQty(p.id,1)}>+</button></div><b>{applied(p)==null?'Pendiente':MONEY(p.quantity*Number(applied(p)))}</b></div>)}
    </div>}
    <ValidatedForm id="bar-checkout-form" error={error} className="win-bar-form bar-pos-checkout" onSubmit={place}>

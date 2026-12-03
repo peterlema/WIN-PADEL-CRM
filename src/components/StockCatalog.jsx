@@ -1,3 +1,4 @@
+import BarProductManager from './BarProductManager.jsx'
 import MoneyInput from './MoneyInput.jsx'
 import {formatMoney,parseMoneyInput,moneyInputValue} from '../money.js'
 import { useCallback, useEffect, useState } from 'react'
@@ -17,6 +18,7 @@ function decimalOrNull(raw) {
 }
 export default function StockCatalog() {
   const [products,setProducts]=useState([])
+  const [categoryTree,setCategoryTree]=useState([])
   const [canEdit,setCanEdit]=useState(false)
   const [loading,setLoading]=useState(true)
   const [saving,setSaving]=useState(false)
@@ -29,7 +31,7 @@ export default function StockCatalog() {
     setLoading(true);setError('')
     try {
       const data=await callApi('bar.products')
-      setProducts(data.products||[])
+      setProducts(data.products||[]);setCategoryTree(data.categories||[])
       setCanEdit(data.canEdit===true)
     } catch(e){setError(e.message||'No se pudo consultar el catálogo.')}
     finally{setLoading(false)}
@@ -60,6 +62,7 @@ export default function StockCatalog() {
   }
   const filtered=products.filter(p=>[p.name,p.variant,p.category,p.barcode||''].join(' ').toLowerCase().includes(search.toLowerCase().trim()))
   const categories=[...new Set(filtered.map(p=>p.category))].sort((a,b)=>a.localeCompare(b,'es'))
+  if(canEdit)return <BarProductManager products={products} categories={categoryTree} loading={loading} refresh={refresh} loadError={error}/>
   return <section className="win-bar-card bar-catalog">
     <div className="win-bar-row">
       <div><h3>Productos de Bar / Buffet</h3><p className="win-bar-muted">Inventario único del Bar: depósito y heladeras. Las ventas y recepciones actualizan estas existencias.</p></div>
