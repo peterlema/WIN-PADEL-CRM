@@ -21,7 +21,7 @@ language sql stable security invoker set search_path='' as $$
  with original as(select m.*,cp.id payment_id,o.type op_type from public.win_cash_movements m
   left join public.win_court_payments cp on m.reference_type='COURT_PAYMENT' and m.reference_id=cp.id::text
   left join public.win_ops_records o on m.reference_type='OPERATION' and m.reference_id=o.id::text
-  where m.id=mid and m.business_unit<>'CAFE_BAR' and m.reversal_of is null), effective as(
+  where m.id=mid and m.business_unit<>'CAFE_BAR' and m.reference_type is distinct from 'SHOP_ORDER' and m.reversal_of is null), effective as(
  select m.*,coalesce(c.proposed_amount,m.amount_signed) signed_,coalesce(c.proposed_method,m.payment_method) method_,
   coalesce((select sum(abs(coalesce((select c1.proposed_amount from public.win_ops_corrections c1 where c1.movement_id=e.refund_movement_id and c1.status='APPROVED' order by c1.decided_at desc,c1.created_at desc,c1.id desc limit 1),rm.amount_signed))) from public.win_payment_events e join public.win_cash_movements rm on rm.id=e.refund_movement_id where e.movement_id=m.id and e.action='REFUND'),0) refunded_,
   exists(select 1 from public.win_cash_movements r where r.reversal_of=m.id) reversed_,

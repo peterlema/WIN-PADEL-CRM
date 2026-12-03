@@ -141,6 +141,15 @@ await action(pastReserve.id,'PRICE',{agreedFinal:90000})
 assert.equal(Number(await sql("select win_net v from win_ops_records where booking_id=$1 and status='ACTIVE'",[pastReserve.id])),90000)
 assert.deepEqual(await originals(),historicalOriginal)
 
+// Native Shop sales retain their own immutable sale/stock contract.
+const shopCall=(a,p={})=>sql('select public.win_shop_api($1,$2,$3::jsonb) v',[rec,a,JSON.stringify(p)])
+const category=await shopCall('category.save',{requestId:uuid(),name:'Integridad Shop'})
+const product=await shopCall('product.save',{requestId:uuid(),name:'Remera aislada',categoryId:category.id,size:'M',sku:'PAY-SHOP',salePrice:20000,initialQuantity:1})
+const items=[{id:product.id,quantity:1}],quote=await shopCall('quote',{items})
+const sale=await shopCall('sale.place',{requestId:uuid(),shiftId:shift,items,quoteHash:quote.hash,method:'TRANSFER'})
+assert.equal(await sql('select public.win_payment_state($1) v',[sale.cashMovementId]),null)
+await assert.rejects(()=>call('calendar.payment.adjust',{requestId:uuid(),movementId:sale.cashMovementId,mode:'VOID',version:'',reason:'Prueba de protección Shop'}),/PAYMENT_NOT_ACTIVE/)
+
 // Closed shift counts stay immutable; corrections affect the effective ledger and reports.
 await db.query("update win_cash_shifts set status='CLOSED',closed_at=now(),closed_by=opened_by,counted_cash=12345 where id=$1",[shift])
 const closed=await sql('select to_jsonb(s) v from win_cash_shifts s where id=$1',[shift])
