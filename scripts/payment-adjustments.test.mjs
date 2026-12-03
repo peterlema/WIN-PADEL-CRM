@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {PGlite} from '@electric-sql/pglite'
+import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist'
+import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto'
+import {initializeDemo} from '../src/demo/schema.js'
+import {rpcFor} from '../src/demo/rpcRoute.js'
+process.on('uncaughtException',e=>{console.error('PAYMENT_FAILURE',e.message,e.code,e.where||'',e.stack?.split('\n').slice(0,5).join('\n'));process.exit(1)})
+const source=path=>readFileSync(new URL('../supabase/'+path,import.meta.url),'utf8')
+let db,pgClient
+if(process.env.PAYMENT_TEST_DATABASE_URL){
+ const {Client}=await import('pg');pgClient=new Client({connectionString:process.env.PAYMENT_TEST_DATABASE_URL});await pgClient.connect()
+ db={query:(...args)=>pgClient.query(...args),exec:s=>pgClient.query(s),close:()=>pgClient.end()}
+}else db=new PGlite({extensions:{btree_gist,pgcrypto}})
+await initializeDemo(db,path=>source(path==='operations/abonos-desk.sql'?'migrations/20261201223941_win_abonos_desk.sql':path))
+await db.exec(source('migrations/20261201225807_win_abono_interest_reactivation.sql'))
+const admin='a'.repeat(64),rec='b'.repeat(64),bar='c'.repeat(64),uuid=()=>crypto.randomUUID()
+const sql=async(s,p=[])=>(await db.query(s,p)).rows[0]?.v
+const call=async(action,p={},token=rec)=>{
+ const {name,params}=rpcFor(action,p,token),e=Object.entries(params)
+ await db.exec('set role service_role')
+ try{return await sql('select public.'+name+'('+e.map(([k,v],i)=>k+' => $'+(i+1)+(v!==null&&typeof v==='object'?'::jsonb':'')).join(',')+') v',e.map(([,v])=>v!==null&&typeof v==='object'?JSON.stringify(v):v??null))}finally{await db.exec('reset role')}
+}
+
+
+
+await db.exec(source('operations/payment-adjustments.sql'))
+const today=await sql('select public.win_config_today_()::text v'),date=await sql("select (public.win_config_today_()+7)::text v")
+const shift=(await call('calendar.collection.context')).shift.id
+const create=async(court,start='10:00')=>call('calendar.create',{requestId:uuid(),kind:'RESERVA',date,court,start,duration:90,customerName:'Pago prueba '+court+start,phone:'11555'+String(Math.random()).slice(2,8),pricePolicy:'STANDARD'})
+const context=id=>call('calendar.payment.context',{id})
+const action=async(id,mode,extra={},token=rec)=>{
+ const ctx=await context(id),pay=ctx.payments[0]
+ return call('calendar.payment.adjust',{requestId:uuid(),id:ctx.booking.id,revision:ctx.booking.revision,mode,movementId:pay?.movementId,version:pay?.version,reason:'Corrección de prueba aislada',...extra},token)
+}
+const ledger=()=>sql("select jsonb_build_object('cash',coalesce(sum(amount_signed) filter(where payment_method='CASH'),0),'transfer',coalesce(sum(amount_signed) filter(where payment_method='TRANSFER'),0),'count',count(*)) v from win_ops_ledger")
+const originals=()=>sql("select jsonb_build_object('cash',(select jsonb_agg(to_jsonb(x) order by id) from win_cash_movements x),'payments',(select jsonb_agg(to_jsonb(x) order by id) from win_court_payments x)) v")
+let b=await create('C4');b=await call('calendar.pay',{requestId:uuid(),id:b.id,shiftId:shift,cash:90000,transfer:0})
+const original=await originals()
+let ctx=await action(b.id,'CORRECT',{amount:90000,method:'TRANSFER',agreedFinal:90000})
+assert.deepEqual(await originals(),original,'El origen del pago/caja es inmutable')
+assert.equal(ctx.booking.paymentStatus,'PAID');assert.equal(Number(ctx.booking.price),90000);assert.equal(Number(ctx.booking.paid),90000)
+assert.equal(ctx.booking.payments[0].method,'TRANSFER');assert.equal(ctx.booking.payments[0].amount,90000)
+assert.equal(Number((await ledger()).cash),0);assert.equal(Number((await ledger()).transfer),90000)
+const noNewCash=await originals()
+ctx=await action(b.id,'PRICE',{agreedFinal:100000});assert.equal(Number(ctx.booking.balance),10000)
+ctx=await action(b.id,'PRICE',{agreedFinal:90000});assert.equal(ctx.booking.paymentStatus,'PAID');assert.deepEqual(await originals(),noNewCash)
+ctx=await action(b.id,'CORRECT',{amount:100000,method:'TRANSFER',agreedFinal:100000})
+assert.equal(Number(ctx.booking.paid),100000);assert.equal(ctx.booking.paymentStatus,'PAID')
+let req={requestId:uuid(),id:b.id,revision:ctx.booking.revision,mode:'REFUND',movementId:ctx.payments[0].movementId,version:ctx.payments[0].version,amount:25000,method:'CASH',agreedFinal:100000,shiftId:shift,reason:'Devolución parcial de prueba'}
+ctx=await call('calendar.payment.adjust',req)
+assert.deepEqual(await call('calendar.payment.adjust',req),ctx)
+assert.equal(Number(ctx.booking.paid),75000);assert.equal(Number(ctx.booking.balance),25000);assert.equal(ctx.booking.payments[0].refunded,25000)
+assert.equal(await sql("select count(*)::int v from win_cash_movements where kind='REFUND'"),1)
+assert.equal(Number((await ledger()).cash),-25000);assert.equal(Number((await ledger()).transfer),100000)
+assert.equal(await sql("select operation_type v from win_admin_ledger where kind='REFUND' limit 1"),'RESERVA')
+await assert.rejects(()=>action(b.id,'REFUND',{amount:80000,method:'TRANSFER',shiftId:shift}),/REFUND_EXCEEDS_PAYMENT/)
+await assert.rejects(()=>action(b.id,'PRICE',{agreedFinal:1}),/PRICE_BELOW_PAID/)
+await assert.rejects(()=>call('calendar.payment.adjust',{...req,amount:1}),/REQUEST_ID_REUSED/)
+await assert.rejects(()=>action(b.id,'PRICE',{agreedFinal:100000},bar),/NOT_AUTHORIZED/)
+let c=await create('C3');c=await call('calendar.pay',{requestId:uuid(),id:c.id,shiftId:shift,cash:10000,transfer:0})
+const beforeVoid=await originals()
+let cancelled=await action(c.id,'VOID',{agreedFinal:100000});assert.equal(Number(cancelled.booking.paid),0);assert.equal(cancelled.booking.paymentStatus,'PENDING')
+assert.equal(cancelled.booking.payments[0].voided,true);assert.equal(Number(cancelled.payments[0].net),0)
+assert.deepEqual(await originals(),beforeVoid)
+cancelled=await action(c.id,'CORRECT',{amount:10000,method:'TRANSFER',agreedFinal:100000})
+assert.equal(Number(cancelled.booking.paid),10000)
+// Corrections to an erroneous refund also preserve its original cash row.
+ctx=await context(b.id)
+let refundPay=ctx.payments.find(p=>p.isRefund)
+const refundOriginal=await originals()
+let adjustedRefund=await call('calendar.payment.adjust',{requestId:uuid(),id:b.id,revision:ctx.booking.revision,mode:'CORRECT',movementId:refundPay.movementId,version:refundPay.version,amount:20000,method:'TRANSFER',agreedFinal:100000,reason:'La devolución fue por transferencia'})
+assert.equal(Number(adjustedRefund.booking.paid),80000);assert.equal(Number(adjustedRefund.payments.find(p=>!p.isRefund).refunded),20000)
+assert.deepEqual(await originals(),refundOriginal)
+refundPay=adjustedRefund.payments.find(p=>p.isRefund)
+adjustedRefund=await call('calendar.payment.adjust',{requestId:uuid(),id:b.id,revision:adjustedRefund.booking.revision,mode:'VOID',movementId:refundPay.movementId,version:refundPay.version,amount:0,method:'TRANSFER',agreedFinal:100000,reason:'La devolución no se realizó'})
+assert.equal(Number(adjustedRefund.booking.paid),100000)
+assert.equal(Number(adjustedRefund.payments.find(p=>!p.isRefund).refunded),0)
+assert.deepEqual(await originals(),refundOriginal)
+// A full refund and correction of that refund leave no hidden applied money.
+const sourcePay=adjustedRefund.payments.find(p=>!p.isRefund)
+let full=await call('calendar.payment.adjust',{requestId:uuid(),id:b.id,revision:adjustedRefund.booking.revision,mode:'REFUND',movementId:sourcePay.movementId,version:sourcePay.version,amount:100000,method:'TRANSFER',agreedFinal:100000,shiftId:shift,reason:'Devolución total de prueba'})
+assert.equal(Number(full.booking.paid),0)
+const fullRefund=full.payments.filter(p=>p.isRefund&&!p.voided)[0]
+full=await call('calendar.payment.adjust',{requestId:uuid(),id:b.id,revision:full.booking.revision,mode:'VOID',movementId:fullRefund.movementId,version:fullRefund.version,amount:0,method:'TRANSFER',agreedFinal:100000,reason:'Devolución anotada por error'})
+assert.equal(Number(full.booking.paid),100000)
+
+// Other Reception movements use the same audited effective ledger.
+const income=await call('ops.save',{requestId:uuid(),shiftId:shift,type:'OTRO',cash:5000,transfer:0,note:'Ingreso aislado de prueba'})
+const mid=await sql("select id v from win_cash_movements where reference_type='OPERATION' and reference_id=$1",[income.id])
+const generic=async(mode,extra={})=>{
+ const x=await call('calendar.payment.context',{movementId:mid}),pay=x.payments.find(p=>p.movementId===mid)
+ return call('calendar.payment.adjust',{requestId:uuid(),movementId:mid,version:pay.version,mode,reason:'Corrección de ingreso de prueba',...extra})
+}
+const genericOriginal=await originals()
+await generic('CORRECT',{amount:4000,method:'TRANSFER'})
+assert.equal(Number(await sql('select transfer v from win_ops_records where id=$1',[income.id])),4000)
+assert.deepEqual(await originals(),genericOriginal)
+await generic('VOID',{amount:0,method:'TRANSFER'})
+assert.equal(await sql('select status v from win_ops_records where id=$1',[income.id]),'VOID')
+assert.equal(await sql('select count(*)::int v from win_ops_ledger where id=$1',[mid]),0)
+await generic('CORRECT',{amount:4200,method:'CASH'})
+assert.equal(await sql('select status v from win_ops_records where id=$1',[income.id]),'ACTIVE')
+let gx=await generic('REFUND',{amount:2000,method:'TRANSFER',shiftId:shift})
+assert.equal(Number(gx.payments.find(p=>p.movementId===mid).net),2200)
+// An abono skip transfers the corrected transfer amount, without a cash discount spill.
+let series=await call('calendar.abono.create',{requestId:uuid(),kind:'RESERVA',date,court:'C1',start:'18:00',duration:90,customerName:'Abono corregido',phone:'1155559011',pricePolicy:'STANDARD'})
+series=await call('calendar.pay',{requestId:uuid(),id:series.id,shiftId:shift,cash:90000,transfer:0})
+let sx=await action(series.id,'CORRECT',{amount:100000,method:'TRANSFER',agreedFinal:100000})
+const beforeSkip=await originals()
+await call('calendar.skip',{requestId:uuid(),id:series.id,note:'Ausencia de prueba'})
+const nextDay=await sql('select ($1::date+7)::text v',[date])
+const next=(await call('calendar.range',{start:nextDay,end:nextDay})).rows.find(r=>r.abonoId===series.abonoId)
+assert.equal(Number(next.paid),100000)
+assert.equal(Number(await sql('select sum(amount) v from win_calendar_allocations where payment_id=$1',[sx.payments[0].paymentId])),100000)
+assert.deepEqual(await originals(),beforeSkip)
+// A settlement correction releases over-applied debt rather than inventing credit.
+const teacher=await sql('select id v from win_coaches where active order by name limit 1')
+const classDay=await sql("select (public.win_config_today_()-1)::text v")
+let lesson=await call('calendar.create',{requestId:uuid(),kind:'CLASE',date:classDay,court:'C4',start:'08:00',duration:60,teacherId:teacher,lesson:{participants:2,classKind:'TRADICIONAL'}})
+await call('calendar.confirm',{requestId:uuid(),id:lesson.id})
+const settlement=await call('ops.save',{requestId:uuid(),shiftId:shift,type:'RENDICION',teacherId:teacher,cash:10000,transfer:0,allocations:[{date:classDay,amount:10000}],note:'Rendición aislada'})
+const smid=await sql("select id v from win_cash_movements where reference_type='OPERATION' and reference_id=$1",[settlement.id])
+const sc=await call('calendar.payment.context',{movementId:smid})
+await call('calendar.payment.adjust',{requestId:uuid(),movementId:smid,version:sc.payments[0].version,mode:'CORRECT',amount:8000,method:'TRANSFER',reason:'Se rindió menos que lo anotado'})
+assert.equal(Number(await sql('select sum(amount) v from win_ops_allocations where settlement_id=$1',[settlement.id])),8000)
+assert.equal(Number(await sql('select transfer v from win_ops_records where id=$1',[settlement.id])),8000)
+
+const pastReserve=await call('calendar.create',{requestId:uuid(),kind:'RESERVA',date:classDay,court:'C2',start:'14:00',duration:90,customerName:'Descuento histórico',phone:'1155559033',pricePolicy:'STANDARD'})
+await call('calendar.pay',{requestId:uuid(),id:pastReserve.id,shiftId:shift,cash:90000,transfer:0})
+await call('calendar.confirm',{requestId:uuid(),id:pastReserve.id})
+const historicalOriginal=await originals()
+await action(pastReserve.id,'PRICE',{agreedFinal:100000})
+assert.equal(Number(await sql("select win_net v from win_ops_records where booking_id=$1 and status='ACTIVE'",[pastReserve.id])),100000)
+await action(pastReserve.id,'PRICE',{agreedFinal:90000})
+assert.equal(Number(await sql("select win_net v from win_ops_records where booking_id=$1 and status='ACTIVE'",[pastReserve.id])),90000)
+assert.deepEqual(await originals(),historicalOriginal)
+
+// Closed shift counts stay immutable; corrections affect the effective ledger and reports.
+await db.query("update win_cash_shifts set status='CLOSED',closed_at=now(),closed_by=opened_by,counted_cash=12345 where id=$1",[shift])
+const closed=await sql('select to_jsonb(s) v from win_cash_shifts s where id=$1',[shift])
+await action(c.id,'CORRECT',{amount:9000,method:'TRANSFER',agreedFinal:100000})
+assert.deepEqual(await sql('select to_jsonb(s) v from win_cash_shifts s where id=$1',[shift]),closed)
+await assert.rejects(()=>action(c.id,'REFUND',{amount:1000,method:'TRANSFER',shiftId:shift}),/SHIFT_NOT_OPEN/)
+assert.equal(await sql("select has_function_privilege('anon','public.win_payment_adjust(text,jsonb)','execute') v"),false)
+assert.ok((await context(b.id)).events.every(e=>e.author==='Recepción demo'&&e.reason&&e.created_at))
+console.log('PASS corrección efectivo/transferencia e importe, descuento sin cobro ficticio, devolución parcial única y fecha/categoría, anulación/recuperación, originales intactos, caja cerrada y límites, permisos y auditoría.')
+await db.close()

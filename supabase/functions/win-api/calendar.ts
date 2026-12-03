@@ -1,4 +1,9 @@
 const messages: Record<string,string> = {
+ PAYMENT_NOT_ACTIVE:'El pago cambió o ya fue anulado. Actualizá sus datos.',
+ REFUND_EXCEEDS_PAYMENT:'El importe supera lo disponible para devolver en ese pago.',
+ INSUFFICIENT_CASH:'No hay suficiente efectivo disponible en la caja abierta para esta devolución.',
+ SETTLEMENT_REFUND_METHOD:'La devolución de esta rendición se registra en efectivo desde su ficha de profesor.',
+
  ATTENDANCE_INVALID:'Elegí si la actividad está programada o realizada.',
  ACTIVITY_FINANCIAL_REVIEW:'Esta actividad tiene dinero en el mismo asiento. Revisá sus cobros antes de desmarcarla; no se modificó la caja.',
  ABONO_NOTE_REQUIRED:'Escribí una nota de hasta 1.000 caracteres.',ABONO_NOTE_DATE_INVALID:'La fecha debe corresponder a una ocurrencia de este abono.',
