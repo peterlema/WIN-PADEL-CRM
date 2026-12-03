@@ -24,7 +24,7 @@ const call=async(action,p={},token=rec)=>{
 
 
 
-const migration=source('migrations/20261203002515_win_payment_adjustments.sql')
+const migration=source('migrations/20261203013237_win_payment_adjustments.sql')
 assert.equal(migration,source('operations/payment-adjustments.sql'),'La migración publicada coincide con el SQL de desarrollo')
 await db.exec(migration)
 const today=await sql('select public.win_config_today_()::text v'),date=await sql("select (public.win_config_today_()+7)::text v")

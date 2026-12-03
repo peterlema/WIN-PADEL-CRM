@@ -11,3 +11,7 @@ Los abonos cuyo pago se trasladó por ausencia muestran la fecha efectiva a ajus
 `node scripts/payment-adjustments.test.mjs` usa la migración definitiva, comprueba coincidencia con el SQL de desarrollo y valida medios, importes, descuentos, devoluciones, anulaciones, reintentos, permisos, auditoría, caja cerrada, abonos trasladados y protección de ventas Shop. La variable PAYMENT_TEST_DATABASE_URL permite ejecutar sobre PostgreSQL aislado. Actions ejecuta además el circuito de pantalla en Chrome y WebKit.
 
 Regresiones locales aprobadas: conciliación diaria, cobros mixtos, demo, Shop y movimiento de calendario. Compilación aprobada. PR de continuidad: https://github.com/peterlema/WIN-PADEL-CRM/pull/33.
+
+## Instalación verificada
+
+Migración aplicada en Supabase: `20261203013237_win_payment_adjustments.sql`. `win-api` versión 36 conserva los demás archivos y la autenticación previa. RLS activa, ejecución exclusiva de service_role, despacho y reportes verificados. Se conservaron los registros originales y no se cargaron movimientos de prueba en producción. Publicación web pendiente del resultado de navegadores.
