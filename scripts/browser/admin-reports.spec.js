@@ -33,6 +33,7 @@ async function setup(page){
   if(p.action==='ops.export')return reply({rows:[{business_date:p.start,activity_date:p.start,occurred_at:p.start+'T12:00:00Z',operation_type:'RESERVA',business_unit:'COURTS',kind:'SALE',payment_method:'CASH',amount_signed:1500.5,note:'=FORMULA',author:'Prueba',source:'TEST',origin_id:'source-0'}]})
   if(p.action==='bar.employee.report')return reply({enabled:false,sales:[{audience:'PUBLIC',orders:1,public_total:2000,discounts:0,final_total:2000}],accounts:[]})
   if(p.action==='me')return reply({user:{id:'admin',name:'Prueba aislada',role:'ADMIN'}})
+  if(p.action==='shop.access')return reply({allowed:true})
   if(p.action==='bar.inventory.access')return reply({allowed:true})
   return reply({error:'Acción no autorizada en prueba de presentación'},403)
  })
@@ -75,7 +76,7 @@ test('MacBook: orden, búsqueda, páginas, columnas, detalle y filtros conservad
  const overflow=await page.evaluate(()=>({width:innerWidth,document:document.documentElement.scrollWidth}))
  expect(overflow.document).toBeLessThanOrEqual(overflow.width+2)
  await page.screenshot({path:test.info().outputPath('admin-macbook.png'),fullPage:true})
- expect(requests.every(r=>['me','bar.inventory.access','ops.admin'].includes(r.action))).toBe(true)
+ expect(requests.every(r=>['me','shop.access','bar.inventory.access','ops.admin'].includes(r.action))).toBe(true)
 })
 test('período operativo completo: totales estables al buscar/paginar, vistas y selección de una barra',async({page})=>{
  await setup(page)
@@ -140,5 +141,5 @@ test('Bar en Administración reutiliza la tabla y evita consultar otra vez al ca
  await page.getByRole('button',{name:'Bar · empleados',exact:true}).click()
  await expect(grid.locator('tbody tr')).toHaveCount(2)
  expect(requests.filter(r=>r.action==='bar.employee.report').length).toBe(1)
- expect(requests.every(r=>['me','bar.inventory.access','ops.admin','bar.employee.report'].includes(r.action))).toBe(true)
+ expect(requests.every(r=>['me','shop.access','bar.inventory.access','ops.admin','bar.employee.report'].includes(r.action))).toBe(true)
 })
