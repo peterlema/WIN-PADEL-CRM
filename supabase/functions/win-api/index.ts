@@ -1,3 +1,4 @@
+import {shopFailure} from './shopErrors.ts';
 import {barFailure} from './barErrors.ts';
 import { operationsError } from './operations.ts';
 import { calendarError } from './calendar.ts';
@@ -10,7 +11,7 @@ const allowedOrigins = new Set([
   "http://127.0.0.1:5173",
 ]);
 function reply(obj: unknown, status=200, origin="") {
-  const headers: Record<string,string> = {"Content-Type":"application/json","Cache-Control":"no-store","Vary":"Origin","X-WIN-Backend-Version":"0.24.2"};
+  const headers: Record<string,string> = {"Content-Type":"application/json","Cache-Control":"no-store","Vary":"Origin","X-WIN-Backend-Version":"0.25.0"};
   if (allowedOrigins.has(origin)) { headers["Access-Control-Allow-Origin"]=origin; headers["Access-Control-Allow-Headers"]="authorization, content-type"; headers["Access-Control-Allow-Methods"]="POST, OPTIONS"; }
   return new Response(status === 204 ? null : JSON.stringify(obj), {status, headers});
 }
@@ -75,6 +76,11 @@ Deno.serve(async req=>{
         const code=Object.keys(messages).find(k=>error.message.includes(k));
         return reply({error:code?messages[code]:"No se pudo completar la operación. Actualizá antes de reintentar.",code:code||"EMPLOYEE_ERROR"},code==="NOT_AUTHORIZED"?403:409,origin);
       }
+      return reply(result,200,origin);
+    }
+    if(action.startsWith("shop.")) {
+      const {data:result,error}=await db.rpc("win_shop_api",{p_token:token,p_action:action.slice(5),p:data});
+      if(error){const failure=shopFailure(error);return reply({...failure.body,requestId:data.requestId},failure.status,origin);}
       return reply(result,200,origin);
     }
     if(action.startsWith("bar.inventory.")) {

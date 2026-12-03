@@ -24,7 +24,9 @@ const call=async(action,p={},token=rec)=>{
 
 
 
-await db.exec(source('operations/payment-adjustments.sql'))
+const migration=source('migrations/20261203002515_win_payment_adjustments.sql')
+assert.equal(migration,source('operations/payment-adjustments.sql'),'La migración publicada coincide con el SQL de desarrollo')
+await db.exec(migration)
 const today=await sql('select public.win_config_today_()::text v'),date=await sql("select (public.win_config_today_()+7)::text v")
 const shift=(await call('calendar.collection.context')).shift.id
 const create=async(court,start='10:00')=>call('calendar.create',{requestId:uuid(),kind:'RESERVA',date,court,start,duration:90,customerName:'Pago prueba '+court+start,phone:'11555'+String(Math.random()).slice(2,8),pricePolicy:'STANDARD'})
@@ -114,6 +116,9 @@ const next=(await call('calendar.range',{start:nextDay,end:nextDay})).rows.find(
 assert.equal(Number(next.paid),100000)
 assert.equal(Number(await sql('select sum(amount) v from win_calendar_allocations where payment_id=$1',[sx.payments[0].paymentId])),100000)
 assert.deepEqual(await originals(),beforeSkip)
+const movedContext=await context(series.id);assert.equal(movedContext.booking.id,next.id);assert.equal(movedContext.appliedToAnotherDate,true)
+const movedRefund=await action(series.id,'REFUND',{amount:20000,method:'TRANSFER',agreedFinal:100000,shiftId:shift})
+assert.equal(Number(movedRefund.booking.paid),80000)
 // A settlement correction releases over-applied debt rather than inventing credit.
 const teacher=await sql('select id v from win_coaches where active order by name limit 1')
 const classDay=await sql("select (public.win_config_today_()-1)::text v")

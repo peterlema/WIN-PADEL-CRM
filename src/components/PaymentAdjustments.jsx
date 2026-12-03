@@ -3,7 +3,7 @@ import {callApi} from '../api.js'
 import Modal from './Modal.jsx'
 import MoneyInput from './MoneyInput.jsx'
 import {moneyInputValue,parseMoneyInput} from '../money.js'
-import {money,timestamp} from '../calendarUtils.js'
+import {money,timestamp,longDate} from '../calendarUtils.js'
 const methods={CASH:'Efectivo',TRANSFER:'Transferencia',CARD:'Tarjeta',OTHER:'Otro'}
 const actions={CORRECT:'Corregir pago',VOID:'Anular por error',REFUND:'Registrar devolución',PRICE:'Ajustar precio / descuento'}
 export default function PaymentAdjustments({bookingId,movementId,operationId,onChanged,disabled=false}){
@@ -37,6 +37,7 @@ export default function PaymentAdjustments({bookingId,movementId,operationId,onC
  {form&&<Modal titulo="Pagos y correcciones" onCerrar={close} footer={<><button type="button" className="secundario" disabled={busy||!!pending} onClick={close}>Cancelar</button><button type="submit" form="payment-adjustment-form" disabled={busy||!!pending||!data.canWrite||(form.mode==='REFUND'&&!data.shiftId)}>{busy?'Guardando…':form.mode==='REFUND'?'Guardar devolución':'Guardar corrección'}</button></>}>
  {error&&<p role="alert" className="error">{error}</p>}
  {pending&&<div role="status"><p>El resultado no pudo confirmarse. Consultá antes de volver a registrar.</p><button type="button" disabled={busy} onClick={()=>recover()}>Consultar resultado</button><button type="button" disabled={busy} onClick={()=>recover(true)}>Reintentar misma solicitud</button></div>}
+ {book&&<p>Fecha a ajustar: {longDate(book.date)} · {book.start} · {book.court}.{data.appliedToAnotherDate?' El pago se trasladó a esta fecha al registrar la ausencia.':''}</p>}
  <form id="payment-adjustment-form" onSubmit={submit}><fieldset disabled={busy||!!pending||!data.canWrite}>
  <label>Qué necesitás hacer<select value={form.mode} onChange={e=>{const mode=e.target.value,pay=mode==='REFUND'?data.payments.find(p=>p.canRefund):chosen||data.payments[0];select(pay,mode)}}>{modes.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
  {form.mode!=='PRICE'&&<label>Pago o movimiento<select required value={form.movementId} onChange={e=>select(data.payments.find(p=>p.movementId===e.target.value))}>{data.payments.filter(p=>form.mode!=='REFUND'||p.canRefund).map(p=><option key={p.movementId} value={p.movementId}>{p.isRefund?'Devolución · ':''}{timestamp(p.paidAt)} · {methods[p.method]} · {money(p.amount)}{p.voided?' · Anulado':''}</option>)}</select></label>}
@@ -45,7 +46,7 @@ export default function PaymentAdjustments({bookingId,movementId,operationId,onC
  {form.mode==='VOID'&&<p>Este registro quedará anulado por error, con impacto cero y su historial conservado. No registra dinero devuelto. Se anulan también sus aplicaciones a otras fechas, si las tiene.</p>}
  {form.mode==='CORRECT'&&<p>Corrige el registro y los reportes. No representa un nuevo cobro ni una devolución.</p>}
  {form.mode==='REFUND'&&<><p>Disponible para devolver en esta fecha: {money(available)}. Se registra un egreso real en la caja abierta, por el medio indicado.</p>{!data.shiftId&&<p className="m05-warning">Abrí Caja Recepción para registrar la devolución.</p>}</>}
- {book&&<label>Precio final acordado de esta fecha ($)<MoneyInput required value={form.agreedFinal} onChange={e=>setForm(f=>({...f,agreedFinal:e.target.value}))}/><small>Modificar el precio no registra dinero. Se ajusta sólo esta fecha, sin cambiar el abono semanal.</small></label>}
+ {book&&<><label>Precio final acordado de esta fecha ($)<MoneyInput required value={form.agreedFinal} onChange={e=>setForm(f=>({...f,agreedFinal:e.target.value}))}/></label><small>Modificar el precio no registra dinero. Se ajusta sólo esta fecha, sin cambiar el abono semanal.</small></>}
  <label>Motivo<input required minLength={5} maxLength={400} value={form.reason} onChange={e=>setForm(f=>({...f,reason:e.target.value}))} placeholder="Por ejemplo: se eligió efectivo por error"/></label>
  </fieldset></form>
  <details><summary>Historial de correcciones y devoluciones ({data.events.length})</summary>{data.events.length?data.events.map(e=><article key={e.id}><strong>{actions[e.action]}</strong><p>{timestamp(e.created_at)} · {e.author}</p><p>{e.reason}{e.amount!=null?' · '+money(e.amount):''}</p></article>):<p>Sin correcciones anteriores.</p>}</details>

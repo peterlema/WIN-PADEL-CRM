@@ -68,7 +68,7 @@ end $read$;
 
 create or replace function public.win_payment_context(p_token text,p jsonb) returns jsonb
 language plpgsql security invoker set search_path='' as $$
-declare actor uuid;b public.win_court_bookings;resolved_ uuid;payments_ jsonb;events_ jsonb;sh public.win_cash_shifts;
+declare actor uuid;b public.win_court_bookings;resolved_ uuid;redirected_ boolean:=false;payments_ jsonb;events_ jsonb;sh public.win_cash_shifts;
 begin
  actor=public.win_ops_actor(p_token);
  if not exists(select 1 from public.win_pin_session(p_token) where role in('ADMIN','MANAGER','RECEPTION')) then raise exception 'NOT_AUTHORIZED';end if;
@@ -76,6 +76,13 @@ begin
  if b.id is null and nullif(p->>'movementId','') is not null then
   select coalesce(cp.booking_id,e.booking_id) into resolved_ from public.win_cash_movements m left join public.win_court_payments cp on m.reference_type='COURT_PAYMENT' and cp.id::text=m.reference_id left join public.win_payment_events e on e.refund_movement_id=m.id where m.id=(p->>'movementId')::uuid;
   if resolved_ is not null then b=public.win_calendar_resolve(actor,resolved_::text);end if;
+ end if;
+ if b.id is not null and b.status='CANCELLED' then
+  select case when count(distinct al.booking_id)=1 then min(al.booking_id::text)::uuid end into resolved_
+   from public.win_court_payments cp join public.win_calendar_allocations al on al.payment_id=cp.id where cp.booking_id=b.id and al.booking_id<>b.id;
+  if resolved_ is not null and not exists(select 1 from public.win_calendar_allocations where booking_id=b.id) then
+   b=public.win_calendar_resolve(actor,resolved_::text);redirected_=true;
+  end if;
  end if;
  select * into sh from public.win_cash_shifts where status='OPEN';
  select coalesce(jsonb_agg(x.state_ order by x.created_at),'[]') into payments_ from(
@@ -91,7 +98,7 @@ begin
  select coalesce(jsonb_agg(to_jsonb(e)||jsonb_build_object('author',u.display_name) order by e.created_at desc),'[]') into events_
  from public.win_payment_events e join win_auth.login_accounts u on u.id=e.actor_id where
   e.booking_id=b.id or e.movement_id=nullif(p->>'movementId','')::uuid or e.movement_id in(select (x->>'movementId')::uuid from jsonb_array_elements(payments_)x);
- return jsonb_build_object('booking',case when b.id is not null then public.win_calendar_json(b) end,'payments',payments_,'events',events_,
+ return jsonb_build_object('appliedToAnotherDate',redirected_,'booking',case when b.id is not null then public.win_calendar_json(b) end,'payments',payments_,'events',events_,
   'shiftId',sh.id,'canWrite',public.win_can_access(actor,'CASH','CREATE'));
 end $$;
 
@@ -254,7 +261,7 @@ do $reports$ declare d text;begin
  select pg_get_viewdef('public.win_admin_ledger'::regclass,true) into d;
  if position('win_payment_events' in d)=0 then
   d=replace(d,'COALESCE(o.activity_date, cb.business_date, cp.occurrence_date)',
-   'COALESCE(o.activity_date, cb.business_date, cp.occurrence_date,(select bk.business_date from public.win_payment_events e join public.win_court_bookings bk on bk.id=e.booking_id where e.refund_movement_id=l.id limit 1))');
+   'COALESCE(COALESCE(o.activity_date, cb.business_date, cp.occurrence_date),(select bk.business_date from public.win_payment_events e join public.win_court_bookings bk on bk.id=e.booking_id where e.refund_movement_id=l.id limit 1))');
   d=replace(d,'COALESCE(l.operation_type,',
    'COALESCE(l.operation_type,(select case when bk.source_abono_id is not null then ''ABONO'' else bk.kind end from public.win_payment_events e join public.win_court_bookings bk on bk.id=e.booking_id where e.refund_movement_id=l.id limit 1),');
   execute 'create or replace view public.win_admin_ledger with(security_invoker=true) as '||d;
