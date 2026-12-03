@@ -182,6 +182,7 @@ declare actor uuid;balance_ numeric;result_ jsonb;begin
  if balance_ is null or balance_<=0 or exists(select 1 from public.win_bar_finance_adjustments where order_id=p_order_id and kind='VOID') then raise exception 'ORDER_NOT_PENDING';end if;
  if p_amount>balance_ then raise exception 'PAYMENT_EXCEEDS_BALANCE';end if;
  result_=public.win_bar_order_pay_v251_(p_token,p_request_id,p_order_id,p_amount,p_method);
+ if balance_=p_amount then update public.win_bar_orders set status='PAID' where id=p_order_id;end if;
  return result_||jsonb_build_object('remaining',balance_-p_amount);
 end;$$;
 -- Account statements remain append-only and show reductions separately from cash returned.
@@ -192,7 +193,9 @@ do $$declare d text;f regprocedure;begin
    d=replace(d,'select o.*,coalesce','select o.*,public.win_bar_net_total_(o.id) net_total,coalesce');
    d=replace(d,'total>paid','net_total>paid');d=replace(d,'total=paid','net_total=paid');d=replace(d,'sum(total-paid)','sum(net_total-paid)');
   end if;
-  d=replace(d,'o.total','public.win_bar_net_total_(o.id)');execute d;
+  d=replace(d,'o.total','public.win_bar_net_total_(o.id)');
+  if f='public.win_bar_private_api(text,text,jsonb)'::regprocedure then d=replace(d,'and o.status=''OPEN'' order by','and o.status=''OPEN'' and public.win_bar_net_total_(o.id)>coalesce((select sum(amount) from public.win_bar_order_payments where order_id=o.id),0) order by');end if;
+  execute d;
  end loop;
  select pg_get_functiondef('public.win_bar_private_statement_(uuid,date,date)'::regprocedure) into d;
  d=replace(d,'union all'||chr(10)||' select py.id', 'union all select a.id::text,a.created_at,a.order_id,''ADJUSTMENT'',''Anulación / devolución'',null::integer,null::numeric,-a.reduction,0::numeric,null::text from public.win_bar_finance_adjustments a join orders_ o on o.id=a.order_id where a.reduction>0 union all'||chr(10)||' select py.id');
@@ -283,10 +286,16 @@ begin
 end;$$;
 -- The existing router and recovery journal serve the added catalog/finance actions.
 alter function public.win_bar_inventory_api(text,text,jsonb) rename to win_bar_inventory_v251_;
-create function public.win_bar_inventory_api(p_token text,p_action text,p jsonb default '{}') returns jsonb language plpgsql security invoker set search_path='' as $$begin
+create function public.win_bar_inventory_api(p_token text,p_action text,p jsonb default '{}') returns jsonb language plpgsql security invoker set search_path='' as $$
+declare result_ jsonb;summary_ jsonb;begin
  if p_action like 'catalog.%' then return public.win_bar_catalog_api(p_token,p_action,p);end if;
  if p_action like 'finance.%' then return public.win_bar_finance_api(p_token,p_action,p);end if;
- return public.win_bar_inventory_v251_(p_token,p_action,p);
+ result_=public.win_bar_inventory_v251_(p_token,p_action,p);
+ if p_action='snapshot' and (result_->>'canEdit')::boolean then
+  summary_=public.win_bar_period_summary(coalesce((select min((created_at at time zone 'America/Argentina/Buenos_Aires')::date) from public.win_bar_orders),(now() at time zone 'America/Argentina/Buenos_Aires')::date),(now() at time zone 'America/Argentina/Buenos_Aires')::date);
+  result_=result_||jsonb_build_object('sales',jsonb_build_object('revenue',summary_->'sales','knownCostRevenue',summary_->'knownCostRevenue','cogs',summary_->'cogs','margin',summary_->'grossMargin','estimatedCostUnits',summary_->'estimatedCostUnits','unknownCostUnits',summary_->'unknownCostUnits'));
+ end if;
+ return result_;
 end;$$;
 alter function public.win_bar_request_status(text,uuid,text,jsonb) rename to win_bar_request_status_v251_;
 create function public.win_bar_request_status(p_token text,p_request_id uuid,p_kind text,p_payload jsonb default '{}') returns jsonb language plpgsql security invoker set search_path='' as $$

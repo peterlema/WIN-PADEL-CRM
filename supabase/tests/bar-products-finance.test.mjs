@@ -6,7 +6,7 @@ import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto'
 import {initializeDemo} from '../../src/demo/schema.js'
 import {rpcFor} from '../../src/demo/rpcRoute.js'
 let client
-if(process.env.BAR_FINANCE_TEST_DATABASE_URL){const {Client}=await import('pg');client=new Client({connectionString:process.env.BAR_FINANCE_TEST_DATABASE_URL});await client.connect()}
+if(process.env.BAR_FINANCE_TEST_DATABASE_URL){const {Client,types}=await import('pg');types.setTypeParser(20,Number);client=new Client({connectionString:process.env.BAR_FINANCE_TEST_DATABASE_URL});await client.connect()}
 const db=client?{exec:s=>client.query(s),query:(s,p)=>client.query(s,p),close:()=>client.end()}:new PGlite({extensions:{btree_gist,pgcrypto}})
 process.on('uncaughtException',e=>{console.error('BAR_PRODUCTS_FINANCE',e.message,e.code,e.where,e.stack);process.exit(1)})
 await initializeDemo(db,path=>readFileSync(new URL('../'+path,import.meta.url),'utf8'))
@@ -91,7 +91,33 @@ assert.equal(num((await inv('finance.snapshot')).summary.oldDebtCollections),600
 assert.equal(num((await inv('finance.snapshot')).summary.pending),0)
 assert.equal(num(await sql('select coalesce(sum(amount_signed),0) v from win_cash_movements')),num(receptionBefore));assert.equal(await sql('select count(*) v from win_shop_sales'),shopBefore)
 assert.deepEqual(seedBefore,null)
-await mut('cash.close',{shiftId:shift.id,countedCash:57000,note:'Cierre aislado de prueba'})
+const purchase={requestId:uuid(),supplier:'Proveedor aislado',purchaseDate:(await inv('finance.snapshot')).start,state:'RECEIVED',payment:'UNPAID',totalCost:2000,lines:[{productId:tracked,quantity:2,costMode:'UNIT',cost:1000}]}
+const beforePurchaseCash=num((await inv('cash.state')).totals.cashExpected)
+await inv('purchase.save',purchase);await inv('purchase.save',purchase)
+assert.equal(num((await product(tracked)).stock),5);assert.equal(num((await product(tracked)).unitCost),880);assert.equal((await product(tracked)).costLocked,true);assert.equal(num((await inv('cash.state')).totals.cashExpected),beforePurchaseCash)
+await reject(async()=>save({id:tracked,name:'Bebida aislada',salePrice:2000,unitCost:1000,stockTracked:true,costEstimated:false,updatedAt:(await product(tracked)).updatedAt}),'BAR_COST_WEIGHTED')
+const privateAccount=await mut('private.save',{id:null,customerId:null,holder:'Cuenta de prueba',type:'PARTNER',active:true,configuration:{discountPercent:0,minMarkupPercent:0,rounding:'NONE',roundingStep:1,exceptions:{},notes:'Prueba de anulaciones'}})
+const privatePayload={requestId:uuid(),items:[{id:sandwich,quantity:1}],destination:'ACCOUNT',customerId:privateAccount.customerId,method:null,clientUnknown:false}
+const quote=await inv('private.quote',{customerId:privateAccount.customerId,items:privatePayload.items})
+const privateOrder=await call('bar.order.place',{...privatePayload,quoteFingerprint:quote.fingerprint},bar)
+assert.equal(num((await inv('private.statement',{customerId:privateAccount.customerId})).balance),6000)
+await mut('finance.adjust',{kind:'VOID',orderId:privateOrder.id,note:'Cuenta cargada por error'})
+assert.equal(num((await inv('private.statement',{customerId:privateAccount.customerId})).balance),0)
+const privateSecond=await call('bar.order.place',{...privatePayload,requestId:uuid(),quoteFingerprint:quote.fingerprint},bar)
+await mut('private.pay',{customerId:privateAccount.customerId,amount:6000,method:'CASH'})
+assert.equal(num((await inv('private.statement',{customerId:privateAccount.customerId})).balance),0)
+assert.equal(num((await inv('finance.snapshot')).summary.pending),0)
+if(client){
+ const last=(await save({name:'Última bebida concurrente',salePrice:50,unitCost:10,costEstimated:false,stockTracked:true,initialStock:1})).id
+ const {Client}=await import('pg'),peers=[new Client({connectionString:process.env.BAR_FINANCE_TEST_DATABASE_URL}),new Client({connectionString:process.env.BAR_FINANCE_TEST_DATABASE_URL})];await Promise.all(peers.map(p=>p.connect()))
+ const concurrent=await Promise.allSettled(peers.map(p=>p.query("select win_bar_order_place($1,$2,$3::jsonb,'IMMEDIATE',null,null,null,null,null,'Venta concurrente','CASH',true) v",[bar,uuid(),JSON.stringify([{id:last,quantity:1}])])))
+ assert.equal(concurrent.filter(x=>x.status==='fulfilled').length,1);assert.ok(concurrent.some(x=>x.status==='rejected'&&x.reason.message.includes('BAR_STOCK_INSUFFICIENT')));assert.equal((await product(last)).stock,0)
+ const expense=(await mut('cash.out',{shiftId:shift.id,kind:'EXPENSE',method:'CASH',amount:10,note:'Egreso concurrente aislado'})).id
+ const p={requestId:uuid(),kind:'REVERSE',movementId:expense,note:'Reversión concurrente con mismo ID'}
+ const results=await Promise.all(peers.map(peer=>peer.query("select win_bar_inventory_api($1,'finance.adjust',$2::jsonb) v",[admin,JSON.stringify(p)])));assert.equal(results[0].rows[0].v.id,results[1].rows[0].v.id)
+ await Promise.all(peers.map(p=>p.end()));console.log('PASS Postgres concurrente: última unidad y corrección del mismo requestId una vez')
+}
+await mut('cash.close',{shiftId:shift.id,countedCash:num((await inv('cash.state')).totals.cashExpected),note:'Cierre aislado de prueba'})
 await reject(()=>mut('finance.adjust',{kind:'REFUND',orderId:s3.id,amount:1,method:'CASH',note:'Caja cerrada no permite'}),'BAR_SHIFT_NOT_OPEN')
 assert.equal(await sql("select has_table_privilege('anon','public.win_bar_finance_adjustments','SELECT') v"),false)
 console.log('PASS catálogo flexible, borradores, costos desconocidos/estimados, stock único, snapshots, caja separada, medios, devoluciones/anulaciones, saldos, historial y permisos')

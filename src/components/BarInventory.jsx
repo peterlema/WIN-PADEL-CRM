@@ -15,7 +15,7 @@ const date=barDateTime
 export default function BarInventory({purchasesOnly=false,onStockChanged=()=>{}}){
  const [data,setData]=useState(null),[products,setProducts]=useState([]),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const [form,setForm]=useState(null),[movementProduct,setMovementProduct]=useState('')
- const load=useCallback(async()=>{const [d,p]=await Promise.all([callApi('bar.inventory.snapshot'),callApi('bar.products')]);setData(d);setProducts(p.products||[])},[])
+ const load=useCallback(async()=>{const [d,p]=await Promise.all([callApi('bar.inventory.snapshot'),callApi('bar.products')]);setData(d);setProducts((p.products||[]).filter(p=>p.stockTracked!==false))},[])
  useEffect(()=>{load().catch(e=>setError(e.message))},[load])
  const tx=useBarTransaction(async()=>{setForm(null);await load();onStockChanged()})
  const busy=tx.busy||tx.uncertain
