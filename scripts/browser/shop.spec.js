@@ -61,6 +61,8 @@ test('Recepción crea categorías/talles, vende y ve efectivo/transferencia en l
  await expect(page.getByRole('button',{name:/Efectivo esperado \$90\.000/})).toBeVisible()
  await expect(page.getByRole('button',{name:/Transferencias recibidas \$20\.000/})).toBeVisible()
  await expect(page.getByText(/Venta Shop/).first()).toBeVisible()
+ await page.getByRole('button',{name:'+ Shop',exact:true}).click()
+ await expect(page.getByRole('heading',{name:'Shop',level:2,exact:true})).toBeVisible()
  expect(production).toEqual([])
 })
 test('cerrar con X descarta y Recepción ingresa mercadería sin permiso de ajuste',async({page})=>{
