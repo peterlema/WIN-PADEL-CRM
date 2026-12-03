@@ -11,7 +11,7 @@ page.on('console',msg=>{if(msg.type()==='error'&&msg.text().includes('Demo initi
 try{
  await page.goto('http://127.0.0.1:5183/#/demo/caja')
  await page.getByRole('heading',{name:'Turno de Administración demo',exact:true}).waitFor({timeout:120000})
- for(const name of ['+ Abono','+ Reserva regular','+ Clase','+ Rendición','+ Evento / Cancha abierta','+ Gasto','+ Retiro','+ Tienda','+ Otros ingresos'])assert.equal(await page.getByRole('button',{name,exact:true}).count(),1,name)
+ for(const name of ['+ Abono','+ Reserva regular','+ Clase','+ Rendición','+ Evento / Cancha abierta','+ Gasto','+ Retiro','+ Shop','+ Otros ingresos'])assert.equal(await page.getByRole('button',{name,exact:true}).count(),1,name)
  await page.getByRole('button',{name:'+ Otros ingresos',exact:true}).click()
  await page.getByLabel('Efectivo recibido ($)',{exact:true}).fill('1.500')
  await page.getByLabel('Concepto u observación',{exact:true}).fill('Cobro ficticio de práctica')
