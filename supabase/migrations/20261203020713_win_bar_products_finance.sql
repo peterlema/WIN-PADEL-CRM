@@ -126,7 +126,11 @@ begin
   select * into m from public.win_bar_cash_movements where id=(p->>'movementId')::uuid;
   if not found or m.shift_id<>sh.id or m.kind not in('SALE','EXPENSE','WITHDRAWAL','CORRECTION') or exists(select 1 from public.win_bar_cash_movements where reverses_id=m.id) then raise exception 'BAR_ADJUST_MOVEMENT';end if;
   if (kind_='METHOD' and (m.order_id is null or m.amount_signed<=0 or method_ is null or method_ not in('CASH','TRANSFER','CARD') or method_=m.payment_method)) or (kind_='REVERSE' and m.order_id is not null) then raise exception 'BAR_ADJUST_INVALID';end if;
-  if m.order_id is not null then perform 1 from public.win_bar_orders where id=m.order_id for update;end if;
+  if m.order_id is not null then
+   perform 1 from public.win_bar_orders where id=m.order_id for update;
+   if exists(select 1 from public.win_bar_finance_adjustments where order_id=m.order_id and kind='VOID') then raise exception 'BAR_ADJUST_ORDER';end if;
+   if m.amount_signed>coalesce((select sum(amount) from public.win_bar_order_payments where order_id=m.order_id and method=m.payment_method),0) then raise exception 'BAR_ADJUST_AMOUNT';end if;
+  end if;
   child_=gen_random_uuid();insert into public.win_bar_cash_movements(request_id,shift_id,recorded_by,kind,payment_method,amount_signed,order_id,purchase_id,reverses_id,note) values(child_,sh.id,actor,'REVERSAL',m.payment_method,-m.amount_signed,m.order_id,m.purchase_id,m.id,note_) returning id into cash_;
   if m.order_id is not null then
    insert into public.win_bar_order_payments(request_id,order_id,bar_cash_movement_id,paid_by,amount,method) values(child_,m.order_id,cash_,actor,-m.amount_signed,m.payment_method);
@@ -252,16 +256,17 @@ create or replace function public.win_bar_shift_totals(p_shift uuid) returns jso
  from public.win_bar_cash_shifts s left join public.win_bar_cash_movements m on m.shift_id=s.id left join public.win_bar_cash_movements original on original.id=m.reverses_id where s.id=p_shift group by s.id
 $$;
 create function public.win_bar_finance_api(p_token text,p_action text,p jsonb) returns jsonb language plpgsql security invoker set search_path='' as $$
-declare actor uuid;role_ text;start_ date;end_ date;filter_ text;offset_ integer;result_ jsonb;target uuid;order_ uuid;total_ bigint;
+declare actor uuid;role_ text;start_ date;end_ date;filter_ text;offset_ integer;result_ jsonb;target uuid;order_ uuid;purchase_ uuid;total_ bigint;
 begin
  select account_id,role into actor,role_ from public.win_pin_session(p_token);if actor is null then raise exception 'SESSION_INVALID';end if;
  if role_<>'ADMIN' or not public.win_bar_allowed(actor) then raise exception 'NOT_AUTHORIZED';end if;
  if p_action='finance.adjust' then return public.win_bar_finance_adjust(p_token,p);end if;
  if p_action='finance.detail' then
   target=nullif(p->>'movementId','')::uuid;order_=nullif(p->>'orderId','')::uuid;
-  if target is not null then select order_id into order_ from public.win_bar_cash_movements where id=target;if not found then raise exception 'BAR_ADJUST_MOVEMENT';end if;end if;
+  if target is not null then select order_id,purchase_id into order_,purchase_ from public.win_bar_cash_movements where id=target;if not found then raise exception 'BAR_ADJUST_MOVEMENT';end if;end if;
   return jsonb_build_object('order',case when order_ is not null then (select to_jsonb(o)||jsonb_build_object('netTotal',public.win_bar_net_total_(o.id),'paid',(select coalesce(sum(amount),0) from public.win_bar_order_payments where order_id=o.id),'voided',exists(select 1 from public.win_bar_finance_adjustments where order_id=o.id and kind='VOID'),'author',a.display_name) from public.win_bar_orders o join win_auth.login_accounts a on a.id=o.created_by where o.id=order_) end,
-  'items',coalesce((select jsonb_agg(to_jsonb(i) order by i.product_label) from public.win_bar_order_items i where order_id=order_),'[]'),
+  'purchase',case when purchase_ is not null then (select to_jsonb(q) from public.win_bar_purchases q where id=purchase_) end,
+  'items',case when purchase_ is not null then coalesce((select jsonb_agg(jsonb_build_object('product_label',l.label,'quantity',l.quantity,'unit_price',l.total_cost/nullif(l.quantity,0),'amount',l.total_cost,'unit_cost',l.total_cost/nullif(l.quantity,0))) from public.win_bar_purchase_lines l where purchase_id=purchase_),'[]') else coalesce((select jsonb_agg(to_jsonb(i) order by i.product_label) from public.win_bar_order_items i where order_id=order_),'[]') end,
   'movements',coalesce((select jsonb_agg(to_jsonb(m)||jsonb_build_object('author',a.display_name,'reversed',exists(select 1 from public.win_bar_cash_movements where reverses_id=m.id)) order by m.occurred_at,m.id) from public.win_bar_cash_movements m join win_auth.login_accounts a on a.id=m.recorded_by where (order_ is not null and m.order_id=order_) or m.id=target or m.reverses_id=target),'[]'),
   'adjustments',coalesce((select jsonb_agg(to_jsonb(x)||jsonb_build_object('author',a.display_name) order by x.created_at) from public.win_bar_finance_adjustments x join win_auth.login_accounts a on a.id=x.actor_id where (order_ is not null and x.order_id=order_) or x.movement_id=target),'[]'));
  end if;
@@ -269,7 +274,7 @@ begin
  if end_-start_ not between 0 and 3660 then raise exception 'BAR_FILTER_INVALID';end if;
  if p_action='finance.snapshot' then
   select coalesce(jsonb_agg(to_jsonb(x) order by x.revenue desc,x.name),'[]') into result_ from public.win_bar_finance_lines_(start_,end_)x;
-  return jsonb_build_object('start',start_,'end',end_,'summary',public.win_bar_period_summary(start_,end_),'products',result_,
+  return jsonb_build_object('start',start_,'end',end_,'summary',public.win_bar_period_summary(start_,end_),'products',result_,'openShiftId',(select id from public.win_bar_cash_shifts where status='OPEN'),
    'shifts',coalesce((select jsonb_agg(to_jsonb(s)||jsonb_build_object('openedByName',a.display_name,'closedByName',b.display_name,'totals',public.win_bar_shift_totals(s.id)) order by s.opened_at desc) from public.win_bar_cash_shifts s join win_auth.login_accounts a on a.id=s.opened_by left join win_auth.login_accounts b on b.id=s.closed_by where s.opened_at<(end_+1)::timestamp at time zone 'America/Argentina/Buenos_Aires' and coalesce(s.closed_at,'infinity'::timestamptz)>=start_::timestamp at time zone 'America/Argentina/Buenos_Aires'),'[]'));
  elsif p_action='finance.history' then
   filter_=coalesce(p->>'filter','ALL');offset_=coalesce((p->>'offset')::integer,0);
