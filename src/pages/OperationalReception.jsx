@@ -18,7 +18,7 @@ const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Bue
 const clock=()=>new Intl.DateTimeFormat('en-GB',{timeZone:'America/Argentina/Buenos_Aires',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())
 const when=s=>s?new Intl.DateTimeFormat('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(s)):'—'
 const num=value=>parseMoneyInput(value,{empty:0})
-const types={ACTIVITY_EVENT:'Anotación de calendario',RESERVA:'Reserva regular',ABONO:'Abono',CLASE:'Clase',RENDICION:'Rendición',EVENTO:'Evento / Cancha abierta',TIENDA:'Tienda',GASTO:'Gasto',RETIRO:'Retiro',OTRO:'Otros ingresos',SALE:'Venta',EXPENSE:'Gasto',WITHDRAWAL:'Retiro',DEPOSIT:'Otros ingresos',REFUND:'Devolución',ADJUSTMENT:'Ajuste'}
+const types={ACTIVITY_EVENT:'Anotación de calendario',RESERVA:'Reserva regular',ABONO:'Abono',CLASE:'Clase',RENDICION:'Rendición',EVENTO:'Evento / Cancha abierta',TIENDA:'Shop',GASTO:'Gasto',RETIRO:'Retiro',OTRO:'Otros ingresos',SALE:'Venta',EXPENSE:'Gasto',WITHDRAWAL:'Retiro',DEPOSIT:'Otros ingresos',REFUND:'Devolución',ADJUSTMENT:'Ajuste'}
 const uuid=()=>crypto.randomUUID()
 const ops=(action,data={})=>{if(action==='control'){const {action:operation,...rest}=data;return callApi('ops.control',{...rest,operation})}return callApi('ops.'+action,data)}
 const courtNames=['C4','C3','C2','C1']

@@ -1,7 +1,7 @@
 {
   "name": "win-padel-crm",
   "private": true,
-  "version": "0.24.13",
+  "version": "0.25.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -27,7 +27,8 @@
     "test:demo": "node scripts/demo-database.test.mjs",
     "test:reception-stabilization": "node scripts/calendar-reception-stabilization.test.mjs",
     "test:daily-reconciliation": "node scripts/daily-reconciliation.test.mjs",
-    "test:settlement": "node scripts/settlement-workbench.test.mjs"
+    "test:settlement": "node scripts/settlement-workbench.test.mjs",
+    "test:shop": "node supabase/tests/shop.test.mjs && node scripts/shop-transactions.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

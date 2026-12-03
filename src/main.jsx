@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
 import Calendario from './pages/Calendario.jsx'
 import Bar from './pages/Bar.jsx'
+import Shop from './pages/Shop.jsx'
 import Administracion from './pages/OperationalAdmin.jsx'
 import Configuracion from './pages/Configuracion.jsx'
 import {installDemoSession,demoRole,changeDemoRole} from './demo/session.js'
@@ -26,6 +27,7 @@ const DEMO_BAR = window.location.hash.startsWith('#/demo/bar')
 if (DEMO) installDemoSession()
 const RAIZ = DEMO ? '#/demo/caja' : '#/'
 const CALENDARIO = DEMO ? '#/demo/calendario' : '#/calendario'
+const SHOP = DEMO ? '#/demo/shop' : '#/shop'
 const BAR = DEMO ? '#/demo/bar' : '#/bar'
 const ADMIN = DEMO ? '#/demo/admin' : '#/admin'
 const CONFIG = DEMO ? '#/demo/config' : '#/config'
@@ -45,6 +47,7 @@ function Raiz() {
   const [rol, setRol] = useState(null)
   const [initializationError,setInitializationError]=useState('')
   const [barAccess,setBarAccess]=useState(false)
+  const [shopAccess,setShopAccess]=useState(false)
   useEffect(() => {
     const onHash = () => {if(demoMode()!==DEMO){window.location.reload();return}setHash(window.location.hash)}
     const onProfile = () => {setRol(null);setToken(readToken());setHash(window.location.hash)}
@@ -56,11 +59,13 @@ function Raiz() {
   useEffect(() => {
     if (!token) { setRol(null); return }
     callApi('me').then(r => setRol(r.user.role)).catch(e => {if(DEMO){console.error('Demo initialization',e.message);setInitializationError('No se pudo preparar la demo. Reiniciala para volver a intentar. Los datos reales siguen intactos.')}else{clearToken();setToken(null)}})
+    callApi('shop.access').then(r=>setShopAccess(r.allowed===true)).catch(()=>setShopAccess(false))
     callApi('bar.inventory.access').then(r=>setBarAccess(r.allowed===true)).catch(()=>setBarAccess(false))
   }, [token])
   const ruta = rutaDe(hash)
   const enCalendario = ruta === 'calendario'
   const enBar = ruta === 'bar'
+  const enShop = ruta === 'shop'
   const enAdmin = ruta === 'admin'
   const enConfig = ruta === 'config'
   const enRecepcion = false
@@ -93,16 +98,19 @@ function Raiz() {
       </header>
       {token && (
         <nav className="subnav" aria-label="Secciones">
-          <a href={RAIZ} className={enCalendario || enBar || enAdmin || enConfig || enRecepcion ? '' : 'activa'}>Recepción</a>
+          <a href={RAIZ} className={enCalendario || enBar || enShop || enAdmin || enConfig || enRecepcion ? '' : 'activa'}>Recepción</a>
           <a href={CALENDARIO} className={enCalendario ? 'activa' : ''}>Calendario</a>
           {barAccess && <a href={BAR} className={enBar ? 'activa' : ''}>Bar / Buffet</a>}
+          {shopAccess && <a href={SHOP} className={enShop?'activa':''}>Shop</a>}
           {rol === 'ADMIN' && <a href={ADMIN} className={enAdmin ? 'activa' : ''}>Administración</a>}
           {['ADMIN','MANAGER'].includes(rol) && <a href={CONFIG} className={enConfig ? 'activa' : ''}>Configuración</a>}
           {!DEMO&&<button type="button" className="enlace" onClick={enterDemo}>Probar demo</button>}
-          {(enCalendario || enBar || enAdmin || enConfig) && <button type="button" className="enlace" onClick={salir}>Salir</button>}
+          {(enCalendario || enBar || enShop || enAdmin || enConfig) && <button type="button" className="enlace" onClick={salir}>Salir</button>}
         </nav>
       )}
-      {enConfig
+      {enShop
+        ? (token && shopAccess ? <Shop/> : <main className="centro"><p>No tenés permiso para ingresar a Shop.</p></main>)
+        : enConfig
         ? (token && ['ADMIN','MANAGER'].includes(rol) ? <Configuracion /> : <main className="centro"><p>No tenés permiso para ingresar a Configuración.</p></main>)
         : enAdmin
         ? (token && rol === 'ADMIN' ? <Administracion /> : <main className="centro"><p>No tenés permiso para ingresar a Administración.</p></main>)
