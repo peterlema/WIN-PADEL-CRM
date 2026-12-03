@@ -11,7 +11,7 @@ test('alumnos identificados visibles antes de abrir, en Día y Semana; actualiza
   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'POST, OPTIONS'}
   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers})
   const {action}=route.request().postDataJSON()
-  const responses={me:{user:{id:'test',name:'Prueba',role:'RECEPTION'}},'bar.inventory.access':{allowed:false},'shop.access':{allowed:false},'calendar.range':{rows:[booking('partial','C1',ids),booking('empty','C2',[]),booking('full','C3',['a','b','c','d']),booking('single-missing','C4',['a'],2)],settings:{GRID_OPEN_MIN:420,GRID_CLOSE_MIN:1500},context:{coaches:[],prices:[]}},'calendar.collection.context':{canCollect:false,shift:null},'calendar.pending':{rows:[]}}
+  const responses={me:{user:{id:'test',name:'Prueba',role:'RECEPTION'}},'bar.inventory.access':{allowed:false},'shop.access':{allowed:false},'calendar.range':{rows:[booking('partial','C1',ids),booking('empty','C2',[]),booking('full','C3',['a','b','c','d']),booking('single-missing','C4',['a'],2)],settings:{GRID_OPEN_MIN:420,GRID_CLOSE_MIN:1500},context:{coaches:[],prices:[]}},'calendar.collection.context':{canCollect:false,shift:null},'calendar.pending':{rows:[]},'bar.court.pending':{rows:[]}}
   if(!Object.hasOwn(responses,action))writes.push(action)
   return route.fulfill({headers,status:200,contentType:'application/json',body:JSON.stringify(responses[action]||{})})
  })
