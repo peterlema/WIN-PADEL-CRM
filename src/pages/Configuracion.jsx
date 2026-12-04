@@ -2,7 +2,7 @@ import MoneyInput from '../components/MoneyInput.jsx'
 import {formatMoney,parseMoneyInput,moneyInputValue} from '../money.js'
 import UserManagement from '../components/UserManagement.jsx'
 import {TimePicker} from '../components/ActivityControls.jsx'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { callApi } from '../api.js'
 
 // Configuración: datos que cambian seguido (productos, precios y profesores), editables sin tocar la base.
@@ -67,7 +67,10 @@ export default function Configuracion() {
     {data && actual === 'productos' && <Productos data={data} guardar={guardar} busy={busy} />}
     {data && actual === 'precios' && <Precios data={data} guardar={guardar} busy={busy} />}
     {data && actual === 'profesores' && <Profesores data={data} guardar={guardar} busy={busy} pctBase={ajustes?.COACH_DEFAULT_WIN_PCT ?? 60} />}
-    {data && actual === 'ajustes' && <Ajustes ajustes={ajustes} guardar={guardar} busy={busy} />}
+    {data && actual === 'ajustes' && <>
+      <Ajustes ajustes={ajustes} guardar={guardar} busy={busy} />
+      {admin && <PriorPaymentSettings />}
+    </>}
   </main>
 }
 
@@ -240,6 +243,48 @@ function Ajustes({ ajustes, guardar, busy }) {
         <td><button type="button" className="enlace" disabled={busy} onClick={() => setEdit({ ...a, valor: a.tipo === 'pct' ? String(ajustes[a.key]).replace('.', ',') : String(Number(ajustes[a.key])) })}>Cambiar</button></td>
       </tr>)}</tbody>
     </table>
+  </section>
+}
+
+function PriorPaymentSettings() {
+  const [settings, setSettings] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const request = useRef(null)
+
+  useEffect(() => {
+    let active = true
+    callApi('calendar.prior-payment.settings')
+      .then(result => { if (active) setSettings(result) })
+      .catch(err => { if (active) setError(err.message) })
+    return () => { active = false }
+  }, [])
+
+  async function configure() {
+    if (busy || !settings) return
+    request.current ??= { enabled: !settings.enabled, requestId: crypto.randomUUID() }
+    setBusy(true)
+    setError('')
+    try {
+      const result = await callApi('calendar.prior-payment.configure', request.current)
+      request.current = null
+      setSettings(result)
+    } catch (err) {
+      if (!err.network) request.current = null
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <section className="cfg-card" aria-label="Pagos anteriores a WIN">
+    <h3>Pagos anteriores a WIN</h3>
+    <p className="cfg-muted">Cuando está habilitado, Administración y Recepción pueden reconocer en Calendario pagos recibidos antes de empezar a cobrar en WIN.</p>
+    {error && <p className="cfg-msg error" role="alert">{error}</p>}
+    {settings ? <>
+      <p role="status">Reconocimiento {settings.enabled ? 'habilitado' : 'deshabilitado'}{settings.cutoverDate && ` · Pagos recibidos hasta el ${fecha(settings.cutoverDate)} inclusive`}</p>
+      <button type="button" disabled={busy} onClick={configure}>{busy ? 'Guardando…' : settings.enabled ? 'Deshabilitar pagos anteriores' : 'Habilitar pagos anteriores'}</button>
+    </> : !error && <p className="cfg-muted">Consultando el ajuste…</p>}
   </section>
 }
 

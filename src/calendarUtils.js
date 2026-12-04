@@ -13,6 +13,12 @@ export const number=value=>parseMoneyInput(value,{empty:0})
 export const kindLabel={RESERVA:'Reserva regular',ABONO:'Abono fijo',CLASE:'Clase',EVENTO:'Evento',BLOQUEO:'Bloqueo'}
 export const stateLabel=row=>row.status==='CANCELLED'?'Cancelada':row.status==='PERFORMED'?(row.kind==='CLASE'?'Dictada':'Jugada'):'Programada'
 export const paymentLabel={PENDING:'Pendiente',PARTIAL:'Parcialmente pagada',PAID:'Pagada'}
+export function paidInWin(booking){
+ if(booking.paidInWin!=null)return booking.paidInWin
+ if(!booking.priorPayment)return booking.paid
+ return Math.round((Number(booking.paid||0)-Number(booking.priorPayment.amount||0))*100)/100
+}
+export const shortDate=date=>date?date.split('-').reverse().join('/'):'—'
 export function currentPosition(date,now=new Date()){
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:ZONE,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]))
  const calendarDate=parts.year+'-'+parts.month+'-'+parts.day

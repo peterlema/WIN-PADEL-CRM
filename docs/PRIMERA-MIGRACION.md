@@ -59,6 +59,23 @@ Los conflictos pasan a revisión; no desplazan reservas, clases ni otras series.
 La restricción histórica de teléfono único se reemplaza por un índice de búsqueda.
 La resolución de clientes exige identidad compatible o selección explícita.
 
+## Previsualización de una futura carga de clientes Playmix
+
+`python3 scripts/playmix_client_matching.py playmix-clientes.json clientes-win.json`
+lee dos listas locales de fichas con `name` y `phone`. En WIN se incluye `id`.
+Si `name` está vacío se pueden usar `first_name` y `last_name`. El resultado se
+muestra en la terminal y referencia la posición de cada fila en la lista Playmix
+(la primera es 1). También se puede llamar a `plan_playmix_clients()` con ambas
+listas ya cargadas. Los datos de origen y las fichas WIN se conservan intactos.
+
+- `MATCHED` identifica una única ficha WIN con nombre completo y teléfono normalizados iguales.
+- `NEW` identifica una ficha completa sin colisiones con WIN ni con otras filas.
+- `DUPLICATE` apunta a la primera fila Playmix del mismo nombre y teléfono. Se sigue la decisión de esa fila.
+- `REVIEW` muestra coincidencias ambiguas y sus referencias. Incluye nombres o teléfonos compartidos sin una coincidencia inequívoca y candidatos con el mismo apellido cuyo teléfono difiere en un dígito.
+- `INCOMPLETE` indica qué dato falta o requiere una corrección de origen.
+
+La previsualización funciona sin red, base de datos ni importación habilitada.
+
 ## Comparación con Apps Script y Administración actual
 
 Fuentes examinadas: `Código.gs` (`winDailyPack_`, `adminGenerarAsientosCore_`,

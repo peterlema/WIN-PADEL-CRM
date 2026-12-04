@@ -9,24 +9,7 @@ import hashlib
 import json
 import re
 import sys
-import unicodedata
-
-
-def key(s):
-    return ' '.join(re.findall(r'[a-z]+', unicodedata.normalize('NFKD', str(s)).encode('ascii', 'ignore').decode().lower()))
-
-
-def phone(value):
-    n = re.sub(r'\D', '', str(value or ''))
-    if n.startswith('00'): n = n[2:]
-    if n.startswith('01115') and len(n) == 13: n = '11' + n[5:]
-    if len(n) == 11 and n.startswith('0'): n = n[1:]
-    if len(n) == 12 and n.startswith('54'): n = '549' + n[2:]
-    if len(n) == 10 and not n.startswith('15'): n = '549' + n
-    if len(n) == 13 and n.startswith('549') and n[3] not in '05': return n
-    # Explicit Brazilian international number, never assume it is Argentine.
-    if len(n) in (12, 13) and n.startswith('55'): return n
-    return None
+from playmix_client_matching import key, phone
 
 
 def clock(v):
