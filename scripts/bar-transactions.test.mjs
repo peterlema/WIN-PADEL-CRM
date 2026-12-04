@@ -29,6 +29,18 @@ await assert.rejects(()=>submitBarTransaction(options(noCommit,storage)),e=>e.un
 r=await recoverBarTransaction({storage,owner,retry:true,call:async(a,p)=>{calls.push([a,p]);if(a==='bar.request.status')return {state:'NOT_FOUND'};assert.deepEqual(p,payload);return result}})
 assert.equal(r.state,'CONFIRMED');assert.equal(readBarTransaction(storage,owner),null)
 assert.deepEqual(calls.slice(-2).map(x=>x[0]),['bar.request.status',action])
+storage=new Storage()
+await assert.rejects(()=>submitBarTransaction(options(noCommit,storage)),e=>e.uncertain)
+let finishOlderLookup
+const olderLookup=recoverBarTransaction({storage,owner,call:()=>new Promise(resolve=>{finishOlderLookup=resolve})})
+const found=async()=>({state:'FOUND',result})
+r=await recoverBarTransaction({storage,owner,call:found})
+assert.equal(r.state,'CONFIRMED')
+const nextPayload={...payload,requestId:crypto.randomUUID()}
+await assert.rejects(()=>submitBarTransaction({...options(noCommit,storage),payload:nextPayload}),e=>e.uncertain)
+finishOlderLookup(await found())
+assert.equal((await olderLookup).state,'CONFIRMED')
+assert.deepEqual(readBarTransaction(storage,owner).payload,nextPayload,'Una confirmación atrasada debe conservar la solicitud posterior')
 for(const state of ['IN_PROGRESS','INCONSISTENT']){
  storage=new Storage();storage.setItem(journalKey(owner),JSON.stringify({owner,action,payload}));calls=[]
  await assert.rejects(()=>recoverBarTransaction({storage,owner,retry:true,call:async(a)=>{calls.push(a);return {state}}}),e=>e.uncertain&&e.recoveryStatus===state)
@@ -50,7 +62,7 @@ try{
  assert.equal(barFailure({code:'42501',message:'permission denied'}).body.outcome,'REJECTED')
  assert.equal(barFailure({code:'',message:'fetch failed'}).body.outcome,'UNKNOWN')
 }finally{await vite.close()}
-console.log('PASS recuperación: journal antes de enviar, error validación/servidor rechazado, respuesta perdida ya confirmada, ausencia y reintento mismo requestId, bloqueo IN_PROGRESS/INCONSISTENT, persistencia por usuario y recuperación de pago parcial.')
+console.log('PASS recuperación: journal antes de enviar, error validación/servidor rechazado, respuesta perdida ya confirmada, ausencia y reintento mismo requestId, confirmaciones atrasadas, bloqueo IN_PROGRESS/INCONSISTENT, persistencia por usuario y recuperación de pago parcial.')
 
 for(const action of ['bar.inventory.stock.out','bar.inventory.cash.open','bar.inventory.cash.close','bar.inventory.cash.out','bar.inventory.purchase.save','bar.inventory.purchase.receive','bar.inventory.purchase.pay']){
  const saved=new Storage(),p={requestId:crypto.randomUUID(),amount:123.45},responses=[],queries=[]

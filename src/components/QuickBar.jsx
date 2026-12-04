@@ -12,6 +12,13 @@ const MONEY = value => formatMoney(value,'Sin definir')
 const TODAY=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires'}).format(new Date())
 const payMethods=[['CASH','Efectivo'],['TRANSFER','Transferencia'],['CARD','Tarjeta']]
 const courts=['C4','C3','C2','C1']
+const categoryName=product=>product.category||'Sin categoría'
+const categoryKey=product=>product.categoryId||'name:'+categoryName(product)
+const subcategoryKey=product=>product.subcategoryId||'name:'+product.subcategory
+function availableQuantity(product){
+ if(product.stockTracked===false)return 100
+ return product.stockKnown?Math.min(100,Number(product.stock)||0):0
+}
 function positive(value){
  const n=parseMoneyInput(value)
  return Number.isFinite(n)&&n>0&&Math.round(n*100)/100===n?n:null
@@ -31,7 +38,8 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
  const transactionBusy=useRef(false)
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
- const [category,setCategory]=useState('Todas')
+ const [category,setCategory]=useState('')
+ const [subcategory,setSubcategory]=useState('')
  const [search,setSearch]=useState('')
  const [cart,setCart]=useState({})
  const [destination,setDestination]=useState('IMMEDIATE')
@@ -102,10 +110,14 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
  }
  useEffect(()=>{if(destination==='COURT'||cliente==='COURT')loadCourts(day)},[day,loadCourts,destination,cliente])
 
- const all=products.filter(p=>p.active)
- const categories=['Todas',...new Set(all.map(p=>p.category||'Otros'))]
+ const all=products.filter(p=>p.active&&!p.draft&&p.sellable!==false)
+ const categories=new Map(all.map(p=>[categoryKey(p),categoryName(p)]))
+ const selectedCategory=categories.has(category)?category:''
+ const categoryProducts=all.filter(p=>!selectedCategory||categoryKey(p)===selectedCategory)
+ const subcategories=new Map(categoryProducts.filter(p=>p.subcategory).map(p=>[subcategoryKey(p),p.subcategory]))
+ const selectedSubcategory=subcategories.has(subcategory)?subcategory:''
  const hasPrice=p=>p.salePrice!=null&&Number(p.salePrice)>0
- const matching=all.filter(p=>(category==='Todas'||p.category===category)&&[p.name,p.variant].join(' ').toLowerCase().includes(search.toLowerCase()))
+ const matching=categoryProducts.filter(p=>(!selectedSubcategory||subcategoryKey(p)===selectedSubcategory)&&[p.name,p.variant].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
  // Con precio primero; los que no tienen precio no se pueden vender: el empleado los ve aparte, sin botones apagados.
  const shown=soloVenta?matching.filter(hasPrice):[...matching.filter(hasPrice),...matching.filter(p=>!hasPrice(p))]
  const sinPrecio=matching.filter(p=>!hasPrice(p))
@@ -125,7 +137,7 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
  const selectedCourt=selected?.court||court
  const selectedStart=selected?.start||courtStart
  const conCancha=destination==='COURT'||(destination==='IMMEDIATE'&&cliente==='COURT')
- const cannotSubmit=items.some(x=>x.salePrice==null||Number(x.salePrice)<=0)
+ const unavailableCart=items.some(p=>!p.active||p.draft||p.sellable===false||!hasPrice(p)||p.quantity>availableQuantity(p))
  const groupedPending=pending.filter(p=>p.balance>0).sort((a,b)=>new Date(b.date)-new Date(a.date))
  const pendingSum=groupedPending.reduce((x,o)=>x+Number(o.balance),0)
  const [pendingFilter,setPendingFilter]=useState('ALL')
@@ -134,18 +146,25 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
  function put(p){
   if(busy||uncertain)return
   if(p.salePrice==null||Number(p.salePrice)<=0){setError('Configurá el precio de '+p.name+' desde Stock antes de venderlo.');return}
-  setCart(old=>({...old,[p.id]:Math.min((old[p.id]||0)+1,100)}))
+  if(availableQuantity(p)<=0)return
+  changeQty(p,1)
   setError('')
  }
- function changeQty(id,delta){
+ function changeQty(product,delta){
   if(busy||uncertain)return
-  setCart(old=>{const next={...old},n=(next[id]||0)+delta;if(n<=0)delete next[id];else next[id]=Math.min(n,100);return next})
+  const {id}=product
+  setCart(old=>{
+   const next={...old},quantity=(next[id]||0)+delta
+   if(quantity<=0)delete next[id]
+   else if(delta<0||quantity<=availableQuantity(product))next[id]=quantity
+   return next
+  })
  }
  async function place(e){
   e.preventDefault()
   if(transactionBusy.current||busy||uncertain||!shift||!owner)return
   if(!items.length){setError('Seleccioná al menos un producto.');return}
-  if(cannotSubmit){setError('Hay productos sin precio de venta.');return}
+  if(unavailableCart){setError('Revisá los productos y las cantidades del carrito.');return}
   if(destination==='IMMEDIATE'&&method==='TRANSFER'&&!bankReady){setError('Configurá la cuenta del Bar en Caja Bar para cobrar transferencias.');return}
   if(destination==='ACCOUNT'&&(!accountId||!quoteReady)){setError('Elegí una cuenta autorizada y esperá un precio válido.');return}
   if(conCancha&&(!selectedCourt||(destination==='COURT'&&!selectedStart))){setError('Seleccioná una reserva o indicá cancha y horario.');return}
@@ -183,18 +202,18 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
  return <div className={'bar-pos'+(soloVenta?' bar-pos-solo':'')}>
   <div className="bar-pos-main">
   <section className="win-bar-card bar-pos-catalogo">
-   <div className="win-bar-row"><div><h3>{soloVenta?'Vender':'Venta rápida por productos'}</h3>{!soloVenta&&<p className="win-bar-muted">Elegí una categoría y tocá cada bebida. El precio se toma de Stock.</p>}</div>
+   <div className="win-bar-row"><div><h3>{soloVenta?'Vender':'Venta rápida por productos'}</h3>{!soloVenta&&<p className="win-bar-muted">Elegí una categoría y tocá cada producto. El precio se toma de Stock.</p>}</div>
     <div className="bar-pos-head-actions"><span className={'win-bar-status'+(shift?' abierta':shift===null?' cerrada':'')}>{loading?'Cargando…':shift?'Caja abierta':'Caja cerrada'}</span><button type="button" className="secundario" onClick={refresh} disabled={busy||loading}>Actualizar</button></div></div>
    {error&&<p className="win-bar-message" role="alert">{error}</p>}
    {notice&&<p className="win-bar-message good" role="status">{notice}</p>}
    {uncertain&&<div className="win-bar-warning"><p>Conservamos el identificador y los datos de la operación. La consulta comprueba esa misma solicitud; no crea una venta nueva.</p><button type="button" disabled={busy} onClick={()=>recoverLast(false)}>Consultar resultado</button>{recoveryStatus==='NOT_FOUND'&&<button type="button" disabled={busy} onClick={()=>recoverLast(true)}>Reintentar misma operación</button>}</div>}
    <div className="bar-pos-toolbar">
-    <div className="bar-pos-filters">{categories.map(x=><button key={x} type="button" aria-pressed={category===x} onClick={()=>setCategory(x)}>{x}</button>)}</div>
-    <input className="bar-pos-search-input" type="search" aria-label="Buscar producto" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar: Gatorade, Coca…" />
+    <div className="bar-pos-filters">{[['','Todas las categorías'],...categories].map(([id,label])=><button key={id} type="button" aria-pressed={selectedCategory===id} onClick={()=>{setCategory(id);setSubcategory('')}}>{label}</button>)}</div>
+    <select aria-label="Subcategoría de Venta rápida" value={selectedSubcategory} onChange={e=>setSubcategory(e.target.value)}><option value="">Todas las subcategorías</option>{[...subcategories].map(([id,label])=><option key={id} value={id}>{label}</option>)}</select><input className="bar-pos-search-input" type="search" aria-label="Buscar producto" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar: Gatorade, Coca…" />
    </div>
-   <div className="bar-pos-products">{shown.map(p=><button className="bar-pos-product" type="button" key={p.id} disabled={busy||uncertain||p.salePrice==null||Number(p.salePrice)<=0||(p.stockKnown&&p.stock<=0)} onClick={()=>put(p)}>
+   <div className="bar-pos-products">{shown.map(p=><button className="bar-pos-product" type="button" key={p.id} disabled={busy||uncertain||!hasPrice(p)||(cart[p.id]||0)>=availableQuantity(p)} onClick={()=>put(p)}>
     <span className="bar-pos-name">{p.name}</span>{p.variant&&<small>{p.variant}</small>}
-    <strong>{hasPrice(p)?MONEY(p.salePrice):'Sin precio'}</strong><small>{p.stockKnown?p.stock+' disponibles':'Sin conteo'}</small>
+    <strong>{hasPrice(p)?MONEY(p.salePrice):'Sin precio'}</strong><small>{p.stockTracked===false?'Preparado · sin control de stock':p.stockKnown?p.stock+' disponibles':'Sin conteo'}</small>
     {cart[p.id]>0&&<b className="bar-pos-badge">{cart[p.id]}</b>}
    </button>)}</div>
    {!loading&&!shown.length&&<p className="win-bar-empty">No hay productos para vender con este filtro.</p>}
@@ -202,9 +221,10 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
   </section>
   <section className="win-bar-card bar-pos-carrito">
    <div className="win-bar-row"><h3>Carrito <span className="bar-pos-count">{items.reduce((n,p)=>n+p.quantity,0)} unidades</span></h3>{items.length>0&&<button type="button" className="enlace" disabled={busy||uncertain} onClick={()=>setCart({})}>Vaciar</button>}</div>
-   {!items.length?<p className="win-bar-empty">Tocá una bebida para agregarla.</p>:<div className="bar-pos-cart">
-    {items.map(p=><div className="bar-pos-cart-line" key={p.id}><div><strong>{p.name}{p.variant?' · '+p.variant:''}</strong><small>{MONEY(applied(p))} c/u{destination==='ACCOUNT'?' · Precio de la cuenta':''}</small></div><div className="bar-pos-qty"><button type="button" disabled={busy||uncertain} onClick={()=>changeQty(p.id,-1)}>−</button><b>{p.quantity}</b><button type="button" onClick={()=>changeQty(p.id,1)}>+</button></div><b>{applied(p)==null?'Pendiente':MONEY(p.quantity*Number(applied(p)))}</b></div>)}
+   {!items.length?<p className="win-bar-empty">Tocá un producto para agregarlo.</p>:<div className="bar-pos-cart">
+    {items.map(p=><div className="bar-pos-cart-line" key={p.id}><div><strong>{p.name}{p.variant?' · '+p.variant:''}</strong><small>{MONEY(applied(p))} c/u{destination==='ACCOUNT'?' · Precio de la cuenta':''}</small></div><div className="bar-pos-qty"><button type="button" disabled={busy||uncertain} onClick={()=>changeQty(p,-1)}>−</button><b>{p.quantity}</b><button type="button" disabled={busy||uncertain||p.quantity>=availableQuantity(p)} onClick={()=>changeQty(p,1)}>+</button></div><b>{applied(p)==null?'Pendiente':MONEY(p.quantity*Number(applied(p)))}</b></div>)}
    </div>}
+   {unavailableCart&&<p className="win-bar-warning">Revisá los productos y las cantidades del carrito.</p>}
    <ValidatedForm id="bar-checkout-form" error={error} className="win-bar-form bar-pos-checkout" onSubmit={place}>
     <fieldset disabled={busy||uncertain} style={{border:0,padding:0,minWidth:0}}>
     <fieldset className="bar-pos-choice"><legend>¿Cómo se registra?</legend>
@@ -233,7 +253,7 @@ export default function QuickBar({soloVenta=false,onOpenCash=()=>{},onOpenAccoun
     {!shift&&<p className="win-bar-warning">Para registrar entregas o cobros debe haber una Caja Bar abierta desde la pestaña Caja Bar.</p>}
     </fieldset>
    </ValidatedForm>
-   <div className="bar-charge-footer"><div className="bar-pos-total"><span>Total</span><strong>{MONEY(total)}</strong></div>    <button type="submit" form="bar-checkout-form" disabled={!shift||!items.length||cannotSubmit||!quoteReady||busy||uncertain||(destination==='IMMEDIATE'&&method==='TRANSFER'&&!bankReady)}>{busy?'Guardando…':destination==='IMMEDIATE'?'Cobrar '+MONEY(total):'Guardar pendiente '+MONEY(total)}</button></div>
+   <div className="bar-charge-footer"><div className="bar-pos-total"><span>Total</span><strong>{MONEY(total)}</strong></div>    <button type="submit" form="bar-checkout-form" disabled={!shift||!items.length||unavailableCart||!quoteReady||busy||uncertain||(destination==='IMMEDIATE'&&method==='TRANSFER'&&!bankReady)}>{busy?'Guardando…':destination==='IMMEDIATE'?'Cobrar '+MONEY(total):'Guardar pendiente '+MONEY(total)}</button></div>
    {!bankReady&&<p className="win-bar-muted">Transferencias pendientes de configurar. <button type="button" className="enlace" onClick={onOpenCash}>Ir a Caja Bar</button></p>}
   </section>
   </div>

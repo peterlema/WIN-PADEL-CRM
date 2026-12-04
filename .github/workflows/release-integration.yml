@@ -1,0 +1,91 @@
+name: INT-01 release validation
+on:
+  push:
+    branches: [release/v0.26.0]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: int01-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: All existing regression suites
+        run: |
+          for suite in scripts/*.test.mjs supabase/tests/*.test.mjs; do node "$suite" || exit 1; done
+          python3 -m unittest discover -s scripts -p 'test_*.py'
+      - run: cmp supabase/operations/bar-products-finance.sql supabase/migrations/20261203020713_win_bar_products_finance.sql
+      - run: cmp supabase/operations/admin-financial-consolidation.sql supabase/migrations/20261204034215_win_admin_financial_consolidation.sql
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/win-api/index.ts
+      - run: npm run build
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [upgrade, bar, admin]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-int01
+          POSTGRES_DB: int01
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false pg@8.16.3
+      - if: matrix.suite == 'upgrade'
+        run: node scripts/release-upgrade.test.mjs
+        env:
+          INT_TEST_DATABASE_URL: postgresql://postgres:isolated-int01@127.0.0.1:5432/int01
+      - if: matrix.suite == 'bar'
+        run: node supabase/tests/bar-products-finance.test.mjs
+        env:
+          BAR_FINANCE_TEST_DATABASE_URL: postgresql://postgres:isolated-int01@127.0.0.1:5432/int01
+      - if: matrix.suite == 'admin'
+        run: node scripts/admin-financial-consolidation.test.mjs
+        env:
+          ADM_TEST_DATABASE_URL: postgresql://postgres:isolated-int01@127.0.0.1:5432/int01
+  browser:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install chrome webkit
+      - run: npx playwright test --config=playwright.release.config.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: int01-browser
+          path: test-results/

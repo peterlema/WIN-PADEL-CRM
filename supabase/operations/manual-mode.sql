@@ -30,12 +30,16 @@ do $bar_view$declare definition text;begin
    execute format($ddl$create or replace view public.win_admin_ledger with(security_invoker=true) as
     select * from (%s) native_existing
     union all
-    select 'bar-native:'||m.id::text,m.shift_id::text,m.recorded_by,m.occurred_at,m.kind,'CAFE_BAR'::text,
+    select 'bar-native:'||m.id::text,m.shift_id::text,m.recorded_by,m.occurred_at,k.kind,'CAFE_BAR'::text,
      m.payment_method,m.amount_signed,m.note,(m.occurred_at at time zone 'America/Argentina/Buenos_Aires')::date,
-     case m.kind when 'SALE' then 'CAFE_BAR' when 'EXPENSE' then 'GASTO' when 'WITHDRAWAL' then 'RETIRO' else m.kind end,
+     case k.kind when 'SALE' then 'CAFE_BAR' when 'EXPENSE' then 'GASTO' when 'WITHDRAWAL' then 'RETIRO' else k.kind end,
      a.display_name,'LIVE_BAR_NATIVE'::text,null::text,null::text,(o.created_at at time zone 'America/Argentina/Buenos_Aires')::date
     from public.win_bar_cash_movements m left join win_auth.login_accounts a on a.id=m.recorded_by
     left join public.win_bar_orders o on o.id=m.order_id
+    -- reports.sql loads before Bar's compensations schema in the demo.
+    -- to_jsonb keeps this read model compatible with both schema versions.
+    left join public.win_bar_cash_movements original on original.id=(to_jsonb(m)->>'reverses_id')::uuid
+    cross join lateral(select public.win_admin_bar_kind_(m.kind,m.order_id,original.kind) kind) k
     where not exists(select 1 from public.win_cash_movements legacy where legacy.request_id=m.request_id)
     and not exists(select 1 from public.win_bar_order_payments p join public.win_cash_movements legacy on legacy.id=p.cash_movement_id where p.bar_cash_movement_id=m.id)
    $ddl$,definition);
