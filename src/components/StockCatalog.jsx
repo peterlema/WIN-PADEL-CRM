@@ -1,3 +1,4 @@
+import BarProductManager from './BarProductManager.jsx'
 import MoneyInput from './MoneyInput.jsx'
 import {formatMoney,parseMoneyInput,moneyInputValue} from '../money.js'
 import { useCallback, useEffect, useState } from 'react'
@@ -17,6 +18,7 @@ function decimalOrNull(raw) {
 }
 export default function StockCatalog() {
   const [products,setProducts]=useState([])
+  const [categoryTree,setCategoryTree]=useState([])
   const [canEdit,setCanEdit]=useState(false)
   const [loading,setLoading]=useState(true)
   const [saving,setSaving]=useState(false)
@@ -29,7 +31,7 @@ export default function StockCatalog() {
     setLoading(true);setError('')
     try {
       const data=await callApi('bar.products')
-      setProducts(data.products||[])
+      setProducts(data.products||[]);setCategoryTree(data.categories||[])
       setCanEdit(data.canEdit===true)
     } catch(e){setError(e.message||'No se pudo consultar el catálogo.')}
     finally{setLoading(false)}
@@ -58,8 +60,9 @@ export default function StockCatalog() {
     }catch(e){setError(e.message||'No se pudo guardar el producto.')}
     finally{setSaving(false)}
   }
-  const filtered=products.filter(p=>[p.name,p.variant,p.category,p.barcode||''].join(' ').toLowerCase().includes(search.toLowerCase().trim()))
+  const filtered=products.filter(p=>[p.name,p.variant,p.category,p.subcategory,p.barcode||''].join(' ').toLowerCase().includes(search.toLowerCase().trim()))
   const categories=[...new Set(filtered.map(p=>p.category))].sort((a,b)=>a.localeCompare(b,'es'))
+  if(canEdit)return <BarProductManager products={products} categories={categoryTree} loading={loading} refresh={refresh} loadError={error}/>
   return <section className="win-bar-card bar-catalog">
     <div className="win-bar-row">
       <div><h3>Productos de Bar / Buffet</h3><p className="win-bar-muted">Inventario único del Bar: depósito y heladeras. Las ventas y recepciones actualizan estas existencias.</p></div>
@@ -88,7 +91,7 @@ export default function StockCatalog() {
     <div className="bar-catalog-search"><label>Buscar producto<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nombre, variante o categoría"/></label><span>{filtered.length} productos</span></div>
     {loading?<p className="win-bar-muted">Cargando productos desde Supabase…</p>:products.length===0?<p className="win-bar-empty">No hay productos cargados.</p>:filtered.length===0?<p className="win-bar-empty">No se encontraron productos con ese filtro.</p>:
       <div className="bar-table-scroll bar-stock-sheet"><table role="table" aria-label="Productos del Bar"><thead><tr><th scope="col" role="columnheader">Producto</th><th scope="col" role="columnheader">Categoría</th><th scope="col" role="columnheader" className="num">Stock</th><th scope="col" role="columnheader" className="num">Stock mínimo</th>{canEdit&&<th scope="col" role="columnheader" className="num">Costo unitario</th>}<th scope="col" role="columnheader" className="num">Precio público</th>{canEdit&&<><th scope="col" role="columnheader" className="num">Ganancia bruta unitaria</th><th scope="col" role="columnheader" className="num">Margen %</th><th scope="col" role="columnheader" className="num">Valor del inventario</th><th scope="col" role="columnheader">Acciones</th></>}</tr></thead><tbody>
-      {filtered.map(p=><tr className={p.lowStock?'bar-stock-low':''} key={p.id}><td><strong>{p.name}{p.variant?' · '+p.variant:''}</strong><small>{p.active?'Activo':'Inactivo'}{p.lowStock?' · Reponer':''}</small></td><td>{p.category}</td><td className="num">{p.stockKnown?p.stock:'Sin conteo'}</td><td className="num">{canEdit?<input aria-label={'Stock mínimo '+p.name+' '+p.variant} type="number" min="0" step="1" placeholder="Sin definir" defaultValue={p.stockMin??''} key={p.id+':'+p.stockMin} onBlur={async e=>{const v=e.target.value===''?null:Number(e.target.value);if(v===p.stockMin)return;if(v!==null&&(!Number.isInteger(v)||v<0)){setError('El mínimo debe ser un número entero positivo.');return}try{await callApi('bar.inventory.minimum.set',{requestId:crypto.randomUUID(),productId:p.id,quantity:v});await refresh()}catch(err){setError(err.message)}}}/>:p.stockMin??'Sin definir'}</td>
+      {filtered.map(p=><tr className={p.lowStock?'bar-stock-low':''} key={p.id}><td><strong>{p.name}{p.variant?' · '+p.variant:''}</strong><small>{p.active?'Activo':'Inactivo'}{p.lowStock?' · Reponer':''}</small></td><td>{p.category}{p.subcategory?' / '+p.subcategory:''}</td><td className="num">{p.stockTracked===false?'Sin control':p.stockKnown?p.stock:'Sin conteo'}</td><td className="num">{canEdit?<input aria-label={'Stock mínimo '+p.name+' '+p.variant} type="number" min="0" step="1" placeholder="Sin definir" defaultValue={p.stockMin??''} key={p.id+':'+p.stockMin} onBlur={async e=>{const v=e.target.value===''?null:Number(e.target.value);if(v===p.stockMin)return;if(v!==null&&(!Number.isInteger(v)||v<0)){setError('El mínimo debe ser un número entero positivo.');return}try{await callApi('bar.inventory.minimum.set',{requestId:crypto.randomUUID(),productId:p.id,quantity:v});await refresh()}catch(err){setError(err.message)}}}/>:p.stockMin??'Sin definir'}</td>
       {canEdit&&<td className="num">{money(p.unitCost)}{p.costEstimated&&<small>Estimado</small>}</td>}<td className="num">{money(p.salePrice)}</td>{canEdit&&<><td className="num">{money(p.grossMarginUnit)}</td><td className="num">{p.grossMarginPercent==null?'Pendiente':Number(p.grossMarginPercent).toLocaleString('es-AR',{maximumFractionDigits:2})+'%'}</td><td className="num">{money(p.inventoryValue)}{p.costEstimated&&<small>Estimado</small>}</td><td><button type="button" className="secundario" onClick={()=>edit(p)}>Editar precio / producto</button></td></>}</tr>)}
       </tbody></table></div>}
     <BarInventory onStockChanged={refresh}/>

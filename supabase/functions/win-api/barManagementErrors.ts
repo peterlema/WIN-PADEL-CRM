@@ -1,0 +1,17 @@
+export const barManagementErrors:Record<string,string>={
+ BAR_CATALOG_INVALID:'Revisá nombre, importes, cantidades y observaciones. Podés guardar información incompleta como borrador.',
+ BAR_CATALOG_STALE:'Otro usuario modificó este registro. Actualizá antes de guardar.',
+ BAR_CATEGORY_INVALID:'Elegí una categoría principal y una subcategoría que le pertenezca.',
+ BAR_CATEGORY_LEVEL:'Las categorías admiten un nivel de subcategorías.',
+ BAR_CATEGORY_IN_USE:'La categoría tiene productos vinculados. Conservá su nivel y editá los productos para reasignarlos.',
+ BAR_STOCK_MODE_BALANCE:'El producto tiene existencias. Conservá su control de inventario; registrá primero los movimientos reales correspondientes.',
+ BAR_STOCK_DISABLED:'Este producto no controla stock. No corresponde registrar un movimiento de inventario.',
+ BAR_COST_WEIGHTED:'El costo ya incluye compras recibidas. Se conserva el promedio ponderado; revisalo desde Costos iniciales y conciliación.',
+ BAR_OPENING_EXISTS:'El producto ya tiene inventario confirmado. Usá compras o ajustes para registrar cambios reales.',
+ BAR_ADJUST_INVALID:'Revisá tipo, importe, medio y motivo de la corrección.',
+ BAR_ADJUST_AMOUNT:'El importe supera lo cobrado por ese medio de pago.',
+ BAR_ADJUST_CASH_INSUFFICIENT:'No hay suficiente efectivo en el turno de Caja Bar para devolver ese importe.',
+ BAR_ADJUST_MOVEMENT:'El movimiento ya está corregido o no pertenece al turno abierto.',
+ BAR_ADJUST_ORDER:'La venta no existe o ya está anulada.',
+ BAR_VOID_AFTER_REFUND:'La venta tiene una devolución parcial. Revisá su detalle; no se anula nuevamente.',
+};

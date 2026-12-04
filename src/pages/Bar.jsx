@@ -1,3 +1,4 @@
+import BarFinance from '../components/BarFinance.jsx'
 import BarAccounts from '../components/BarAccounts.jsx'
 import BarDashboard from '../components/BarDashboard.jsx'
 import {callApi} from '../api.js'
@@ -24,13 +25,14 @@ export default function Bar({soloVenta=false}){
  return <main className="win-bar">
    <section className="win-bar-header"><div><h2>Bar / Buffet</h2><p>Venta rápida, consumos pendientes e inventario</p></div></section>
    <nav className="win-bar-tabs" aria-label="Áreas del Bar">
-     {[...sections,...(isAdmin?[{id:'dashboard',label:'Control'}]:[])].filter(s=>!soloVenta||s.id!=='purchases').map(s=><button key={s.id} type="button" className={tab===s.id?'current':''} onClick={()=>setTab(s.id)} aria-current={tab===s.id?'page':undefined}>{s.label}</button>)}
+     {[...sections,...(isAdmin?[{id:'finance',label:'Finanzas'},{id:'dashboard',label:'Control'}]:[])].filter(s=>!soloVenta||s.id!=='purchases').map(s=><button key={s.id} type="button" className={tab===s.id?'current':''} onClick={()=>setTab(s.id)} aria-current={tab===s.id?'page':undefined}>{s.label}</button>)}
    </nav>
    {tab==='sales'&&<QuickBar soloVenta={soloVenta} onOpenCash={()=>setTab('cash')} onOpenAccounts={()=>setTab('accounts')}/>}
    {tab==='cash'&&<BarCash/>}
    {tab==='stock'&&<StockCatalog/>}
    {tab==='purchases'&&<section className="win-bar-card"><BarInventory purchasesOnly/></section>}
    {tab==='accounts'&&<BarAccounts/>}
+   {tab==='finance'&&isAdmin&&<BarFinance onOpenCash={()=>setTab('cash')}/>}
    {tab==='dashboard'&&isAdmin&&<BarDashboard onNavigate={setTab}/>}
 
  </main>

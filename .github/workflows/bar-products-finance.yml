@@ -1,0 +1,55 @@
+name: Verificar Productos y Finanzas Bar
+on:
+  push:
+    branches: [feature/bar-products-finance, main]
+    paths: ['src/**','supabase/**','scripts/**','playwright.bar-products-finance.config.js','.github/workflows/bar-products-finance.yml']
+  pull_request:
+    paths: ['src/**','supabase/**','scripts/**','playwright.bar-products-finance.config.js','.github/workflows/bar-products-finance.yml']
+permissions:
+  contents: read
+concurrency:
+  group: bar-products-finance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  bar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-bar-finance
+          POSTGRES_DB: bar_finance_test
+        ports: ['55436:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test:bar-products-finance
+      - run: npm run test:demo
+      - run: npm run test:bar-private
+      - run: npm run test:shop
+      - run: npm run test:money
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/win-api/index.ts
+      - run: cmp supabase/operations/bar-products-finance.sql supabase/migrations/*_win_bar_products_finance.sql
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1 pg@8.16.3
+      - run: node supabase/tests/bar-products-finance.test.mjs
+        env:
+          BAR_FINANCE_TEST_DATABASE_URL: postgres://postgres:isolated-bar-finance@localhost:55436/bar_finance_test
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright test --config=playwright.bar-products-finance.config.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bar-products-finance-tests
+          path: |
+            playwright-report
+            test-results
