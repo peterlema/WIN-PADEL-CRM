@@ -18,9 +18,7 @@ const call=async(action,p={},token=admin)=>{
  const {name,params}=rpcFor(action,p,token),e=Object.entries(params)
  return sql('select public.'+name+'('+e.map(([k,v],i)=>k+' => $'+(i+1)+(v!==null&&typeof v==='object'?'::jsonb':'')).join(',')+') v',e.map(([,v])=>v!==null&&typeof v==='object'?JSON.stringify(v):v??null))
 }
-
-
-await db.exec(source('operations/receipt-sharing.sql'))
+// initializeDemo loads the receipt migration before later calendar changes.
 const day=(await call('ops.overview',{},rec)).shift.business_date
 const shift=(await call('calendar.collection.context',{},rec)).shift.id
 const date=await sql("select ($1::date+7)::text v",[day])
