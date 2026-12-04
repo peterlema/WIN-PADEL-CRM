@@ -1,7 +1,7 @@
 name: Verificar correcciones y devoluciones
 on:
   push:
-    branches: [main, feature/payment-corrections]
+    branches: [main, feature/payment-corrections, fix/reception-cash-stability]
 concurrency:
   group: payment-adjustments-${{ github.ref }}
   cancel-in-progress: true
