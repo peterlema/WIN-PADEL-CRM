@@ -4,7 +4,7 @@ async function boot(page,section='calendario'){
  const origin=new URL(test.info().project.use.baseURL).origin
  expect(new URL(origin).hostname).toBe('127.0.0.1')
  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort())
- await page.goto('/#/demo/'+section)
+ await page.goto('/#/demo/'+section+'?perfil=ADMIN')
  await expect(page.getByLabel('Perfil de prueba',{exact:true})).toBeVisible({timeout:90000})
 }
 async function seed(page,kind='RESERVA'){
@@ -49,7 +49,7 @@ test('editor: rechazo conserva datos; reintento y doble envío no duplican; cier
  await page.locator('.m05-booking.RESERVA').click()
  await page.getByRole('button',{name:'Editar actividad',exact:true}).click()
  const editor=page.getByRole('dialog')
- await editor.getByLabel('Observaciones',{exact:true}).fill('Borrador que debe sobrevivir al error')
+ await editor.locator('textarea').fill('Borrador que debe sobrevivir al error')
  await page.evaluate(async()=>{
   const {demoDatabase}=await import('/src/demo/database.js'),db=await demoDatabase(),query=db.query.bind(db)
   window.standardQuery=query
@@ -58,7 +58,7 @@ test('editor: rechazo conserva datos; reintento y doble envío no duplican; cier
  })
  await editor.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
  await expect(editor.getByRole('alert').first()).toBeVisible()
- await expect(editor.getByLabel('Observaciones',{exact:true})).toHaveValue('Borrador que debe sobrevivir al error')
+ await expect(editor.locator('textarea')).toHaveValue('Borrador que debe sobrevivir al error')
  await page.evaluate(async()=>{
   const {demoDatabase}=await import('/src/demo/database.js'),db=await demoDatabase()
   window.standardSends=0
@@ -133,12 +133,12 @@ test('Shop: categoría guarda y cierra; cancelar edición posterior conserva el 
  await page.getByRole('button',{name:'Configuración Shop',exact:true}).click()
  await page.getByRole('button',{name:'Nueva categoría',exact:true}).click()
  const editor=page.getByRole('dialog',{name:'Categoría Shop',exact:true})
- await editor.getByLabel('Nombre',{exact:true}).fill('Categoría estándar Shop')
+ await editor.getByLabel('Nombre de la categoría',{exact:true}).fill('Categoría estándar Shop')
  await editor.getByRole('button',{name:'Guardar categoría',exact:true}).click()
  await expect(editor).toHaveCount(0)
  await expect(page.getByRole('table',{name:/Categorías Shop/})).toContainText('Categoría estándar Shop')
  await page.getByRole('button',{name:'Nueva categoría',exact:true}).click()
- await editor.getByLabel('Nombre',{exact:true}).fill('Categoría descartada')
+ await editor.getByLabel('Nombre de la categoría',{exact:true}).fill('Categoría descartada')
  await editor.getByRole('button',{name:'Cerrar ventana',exact:true}).click()
  await expect(page.getByRole('table',{name:/Categorías Shop/})).not.toContainText('Categoría descartada')
 })
