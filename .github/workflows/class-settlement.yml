@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +21,7 @@ jobs:
       - run: node scripts/prior-payment.test.mjs
       - run: npm run build
       - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
-      - run: npx playwright install chrome webkit
+      - run: npx playwright install --with-deps chrome webkit
       - run: npx playwright test --config=playwright.class-settlement.config.js
       - uses: actions/upload-artifact@v4
         if: always()
