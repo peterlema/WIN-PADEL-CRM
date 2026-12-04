@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test'
+test.afterEach(async({page},info)=>{if(info.status!==info.expectedStatus)console.log('SAVE_CLOSE_SCREEN',await page.locator('body').ariaSnapshot())})
 
 async function boot(page,section='calendario'){
  const origin=new URL(test.info().project.use.baseURL).origin
@@ -123,6 +124,7 @@ test('Bar: producto descarta con X y guarda cerrando y actualizando el catálogo
  await editor.getByLabel('Controlar stock',{exact:true}).uncheck()
  await editor.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
  await expect(editor).toHaveCount(0)
+ await page.getByLabel('Buscar en productos del bar',{exact:true}).fill('Producto estándar guardado')
  await expect(page.locator('.bar-stock-sheet')).toContainText('Producto estándar guardado')
  await page.getByRole('button',{name:'Ventas rápidas',exact:true}).click()
  await expect(page.getByRole('button',{name:/^Producto estándar guardado/})).toBeVisible()
@@ -185,7 +187,7 @@ test('Horarios de Recepción: guardar cierra y la reapertura muestra el horario'
  await boot(page)
  await page.getByRole('button',{name:'Horarios de recepción',exact:true}).click()
  const editor=page.getByRole('dialog',{name:'Horarios de recepción',exact:true})
- await expect(editor.getByLabel('Persona',{exact:true}).locator('option')).not.toHaveCount(0)
+ await editor.getByRole('combobox').first().selectOption({label:'Recepción demo'})
  await editor.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
  await expect(editor).toHaveCount(0)
  await page.getByRole('button',{name:'Horarios de recepción',exact:true}).click()
