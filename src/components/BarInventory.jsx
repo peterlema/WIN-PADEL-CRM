@@ -41,7 +41,7 @@ export default function BarInventory({purchasesOnly=false,onStockChanged=()=>{}}
  {data.sales&&<p>Ventas: {money(data.sales.revenue)} · Costo registrado: {money(data.sales.cogs)} · Margen bruto: {money(data.sales.margin)}. {data.sales.estimatedCostUnits||0} unidades con costo estimado y {data.sales.unknownCostUnits} con costo pendiente. El margen bruto no es utilidad neta.</p>}
  </details>}
  </>}
- {form&&<Modal titulo="Salida de mercadería" onCerrar={()=>{if(!busy)setForm(null)}} footer={<><button type="submit" form="bar-inventory-form" disabled={busy}>Registrar salida</button><button type="button" className="secundario" disabled={busy} onClick={()=>setForm(null)}>Cancelar</button></>}>
+ {form&&<Modal busy={tx.busy} closeDisabled={tx.uncertain} titulo="Salida de mercadería" onCerrar={()=>{if(!busy)setForm(null)}} footer={<><button type="submit" form="bar-inventory-form" disabled={busy}>Registrar salida</button><button type="button" className="secundario" disabled={busy} onClick={()=>setForm(null)}>Cancelar</button></>}>
  <BarTransactionNotice transaction={tx}/><ValidatedForm id="bar-inventory-form" error={error||tx.error} onSubmit={e=>{e.preventDefault();run('stock.out',{productId:form.productId,quantity:Number(form.quantity),kind:form.kind,note:form.note})}}><fieldset className="bar-plain-fields" disabled={busy}>
  <label>Producto<select value={form.productId} onChange={e=>setForm({...form,productId:e.target.value})}>{availableProducts.map(p=><option key={p.id} value={p.id}>{productName(p.id)} · {p.stock} disponibles</option>)}</select></label>
  <label>Tipo<select value={form.kind} onChange={e=>setForm({...form,kind:e.target.value})}>{['WASTE','INTERNAL','COMPLIMENTARY'].map(k=><option key={k} value={k}>{labels[k]}</option>)}</select></label>

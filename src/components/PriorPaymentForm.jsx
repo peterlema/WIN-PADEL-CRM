@@ -26,7 +26,7 @@ export default function PriorPaymentForm({booking,disabled,onSave,onCancel}){
    <label>Observación del pago anterior (opcional)<textarea maxLength={400} value={draft.reason} onChange={event=>setDraft({...draft,reason:event.target.value})}/></label>
    <label className="m05-check"><input type="checkbox" required checked={draft.confirmed} onChange={event=>setDraft({...draft,confirmed:event.target.checked})}/>Confirmo que el pago se recibió antes de empezar a cobrar en WIN.</label>
    <div className="m05-toolbar">
-    <button type="submit" disabled={!draft.confirmed}>Guardar y Salir</button>
+    <button type="submit" disabled={!draft.confirmed}>Guardar y cerrar</button>
     <button type="button" className="secundario" onClick={onCancel}>Cancelar reconocimiento</button>
    </div>
   </fieldset>

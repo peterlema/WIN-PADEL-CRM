@@ -1,3 +1,4 @@
+import useActionLock from '../components/useActionLock.js'
 import MoneyInput from '../components/MoneyInput.jsx'
 import {formatMoney,parseMoneyInput,moneyInputValue} from '../money.js'
 import UserManagement from '../components/UserManagement.jsx'
@@ -20,6 +21,7 @@ const PRECIOS = [
 const UNIDADES = { CAFE_BAR: 'Bar / Buffet', SHOP: 'Tienda' }
 
 export default function Configuracion() {
+ const actionLock=useActionLock()
   const [data, setData] = useState(null)
   const [tab, setTab] = useState('productos')
   const [error, setError] = useState('')
@@ -36,11 +38,11 @@ export default function Configuracion() {
   }
   useEffect(() => { cargar() }, [])
   async function guardar(action, params, mensaje) {
-    if (busy) return false
+    if (busy || !actionLock.acquire()) return false
     setBusy(true); setError(''); setOk('')
-    try { await callApi(action, params); setOk(mensaje); await cargar(); return true }
+    try { await callApi(action, params); setOk(mensaje); try { await cargar() } catch (e) { setError('El cambio ya se guardó. No hace falta repetirlo. No se pudo actualizar la lista: '+e.message) }; return true }
     catch (e) { setError(e.message); return false }
-    finally { setBusy(false) }
+    finally { actionLock.release();setBusy(false) }
   }
 
   const p = data?.permisos || {}
@@ -56,7 +58,7 @@ export default function Configuracion() {
   return <main className="cfg-page">
     <section className="cfg-heading"><h2>Configuración</h2><p>Usuarios, roles, productos, precios y profesores. Cada cambio queda registrado con usuario y hora.</p></section>
     {data && <nav className="admin-tabs" aria-label="Secciones de configuración">
-      {tabs.map(([id, label]) => <button key={id} type="button" className={actual === id ? 'active' : ''} aria-current={actual === id ? 'page' : undefined} onClick={() => { setTab(id); setOk(''); setError('') }}>{label}</button>)}
+      {tabs.map(([id, label]) => <button key={id} type="button" disabled={busy} className={actual === id ? 'active' : ''} aria-current={actual === id ? 'page' : undefined} onClick={() => { setTab(id); setOk(''); setError('') }}>{label}</button>)}
     </nav>}
     <div aria-live="polite">
       {error && <p className="cfg-msg error" role="alert">{error}</p>}
@@ -104,15 +106,15 @@ function Productos({ data, guardar, busy }) {
       <input type="search" placeholder="Buscar producto o categoría" value={buscar} onChange={e => setBuscar(e.target.value)} />
       <label className="cfg-check"><input type="checkbox" checked={inactivos} onChange={e => setInactivos(e.target.checked)} />Mostrar dados de baja</label>
     </div>
-    {edit && <form className="cfg-form" onSubmit={enviar}>
+    {edit && <form className="cfg-form" onSubmit={enviar}><fieldset disabled={busy} style={{display:'contents'}}>
       <label>Nombre<input value={edit.nombre} maxLength={80} required autoFocus onChange={e => setEdit({ ...edit, nombre: e.target.value })} /></label>
       {esBar && <label>Sabor / variante<input value={edit.variante} maxLength={90} placeholder="Ej. Azul, Amber (opcional)" onChange={e => setEdit({ ...edit, variante: e.target.value })} /></label>}
       <label>Categoría<input value={edit.categoria} maxLength={60} list="cfg-categorias" placeholder="Ej. Bebidas" onChange={e => setEdit({ ...edit, categoria: e.target.value })} /></label>
       <datalist id="cfg-categorias">{categorias.map(c => <option key={c} value={c} />)}</datalist>
       <label>Precio ($)<MoneyInput inputMode="decimal" className="cfg-num" value={edit.precio} required onChange={e => setEdit({ ...edit, precio: e.target.value })} /></label>
       <label className="cfg-check"><input type="checkbox" checked={edit.activo} onChange={e => setEdit({ ...edit, activo: e.target.checked })} />Activo</label>
-      <div className="cfg-actions"><button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button><button type="button" className="secundario" onClick={() => setEdit(null)}>Cancelar</button></div>
-    </form>}
+      <div className="cfg-actions"><button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar y cerrar'}</button><button type="button" className="secundario" disabled={busy} onClick={() => setEdit(null)}>Cancelar</button></div>
+    </fieldset></form>}
     {esBar && <p className="cfg-muted">Son los mismos productos que se venden en Bar / Buffet: el precio que guardes acá se usa en la próxima venta.{sinPrecio > 0 && ` ${sinPrecio} activo(s) sin precio no se pueden vender.`}</p>}
     {!filas.length ? <p className="cfg-muted">{data.productos.some(x => x.unidad === unidad) ? 'Ningún producto coincide.' : 'Todavía no hay productos cargados.'}</p> :
       <table className="cfg-table">
@@ -143,14 +145,14 @@ function Precios({ data, guardar, busy }) {
   return <section className="cfg-card">
     <div className="cfg-head"><h3>Precios vigentes</h3></div>
     <p className="cfg-muted">Un precio nuevo rige desde la fecha que elijas (hoy o más adelante). Lo ya cobrado conserva su importe.</p>
-    {edit && <form className="cfg-form" onSubmit={enviar}>
+    {edit && <form className="cfg-form" onSubmit={enviar}><fieldset disabled={busy} style={{display:'contents'}}>
       <strong className="cfg-form-title">{edit.rotulo}</strong>
       <label>Efectivo ($)<MoneyInput inputMode="decimal" className="cfg-num" value={edit.efectivo} required autoFocus onChange={e => setEdit({ ...edit, efectivo: e.target.value })} /></label>
       {!edit.mismo && <label>Transferencia ($)<MoneyInput inputMode="decimal" className="cfg-num" value={edit.transferencia} required onChange={e => setEdit({ ...edit, transferencia: e.target.value })} /></label>}
       <label className="cfg-check"><input type="checkbox" checked={edit.mismo} onChange={e => setEdit({ ...edit, mismo: e.target.checked })} />Mismo importe en transferencia</label>
       <label>Vigente desde<input type="date" min={data.hoy} value={edit.desde} required onChange={e => setEdit({ ...edit, desde: e.target.value })} /></label>
-      <div className="cfg-actions"><button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button><button type="button" className="secundario" onClick={() => setEdit(null)}>Cancelar</button></div>
-    </form>}
+      <div className="cfg-actions"><button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar y cerrar'}</button><button type="button" className="secundario" disabled={busy} onClick={() => setEdit(null)}>Cancelar</button></div>
+    </fieldset></form>}
     <table className="cfg-table">
       <thead><tr><th>Concepto</th><th className="n">Efectivo</th><th className="n">Transferencia</th><th>Desde</th><th /></tr></thead>
       <tbody>{PRECIOS.flatMap(([codigo, duracion, label]) => {
@@ -188,13 +190,13 @@ function Profesores({ data, guardar, busy, pctBase }) {
   return <section className="cfg-card">
     <div className="cfg-head"><h3>Profesores</h3><button type="button" disabled={busy} onClick={() => setEdit({ id: null, nombre: '', porcentaje: String(pctBase).replace('.', ','), activo: true })}>+ Profesor</button></div>
     <p className="cfg-muted">El porcentaje es la parte de cada clase que queda para WIN; el profesor cobra el resto.</p>
-    {edit && <form className="cfg-form" onSubmit={enviar}>
+    {edit && <form className="cfg-form" onSubmit={enviar}><fieldset disabled={busy} style={{display:'contents'}}>
       <label>Nombre<input value={edit.nombre} maxLength={60} required autoFocus onChange={e => setEdit({ ...edit, nombre: e.target.value })} /></label>
       <label>% WIN<input inputMode="decimal" className="cfg-num" value={edit.porcentaje} required onChange={e => setEdit({ ...edit, porcentaje: e.target.value })} /></label>
       <label className="cfg-check"><input type="checkbox" checked={edit.activo} onChange={e => setEdit({ ...edit, activo: e.target.checked })} />Activo</label>
       {ejemplo && <small className="cfg-muted">Ej.: clase de $100.000 → WIN {money(pct(edit.porcentaje) * 1000)} · profesor {money((100 - pct(edit.porcentaje)) * 1000)}</small>}
-      <div className="cfg-actions"><button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button><button type="button" className="secundario" onClick={() => setEdit(null)}>Cancelar</button></div>
-    </form>}
+      <div className="cfg-actions"><button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar y cerrar'}</button><button type="button" className="secundario" disabled={busy} onClick={() => setEdit(null)}>Cancelar</button></div>
+    </fieldset></form>}
     <table className="cfg-table">
       <thead><tr><th>Profesor</th><th className="n">% WIN</th><th className="n">% profesor</th><th>Estado</th><th /></tr></thead>
       <tbody>{data.profesores.map(x => <tr key={x.id} className={x.activo ? '' : 'baja'}>
@@ -228,14 +230,14 @@ function Ajustes({ ajustes, guardar, busy }) {
   return <section className="cfg-card">
     <div className="cfg-head"><h3>Ajustes</h3></div>
     <p className="cfg-muted">Valores de funcionamiento que antes estaban fijos. Sólo los cambia un administrador.</p>
-    {edit && <form className="cfg-form" onSubmit={enviar}>
+    {edit && <form className="cfg-form" onSubmit={enviar}><fieldset disabled={busy} style={{display:'contents'}}>
       <strong className="cfg-form-title">{edit.label}</strong>
       {edit.tipo === 'hora' && <TimePicker label="Horario" value={hhmm(Number(edit.valor))} allowAfterMidnight minuteOptions={['00','30']} onChange={time=>{const [h,m]=time.split(':').map(Number);setEdit({...edit,valor:String((h<6?h+24:h)*60+m)})}}/>}
       {edit.tipo === 'duracion' && <label>Duración<select value={edit.valor} autoFocus onChange={e => setEdit({ ...edit, valor: e.target.value })}>
         {[60, 90, 120].map(d => <option key={d} value={d}>{d} min</option>)}</select></label>}
       {edit.tipo === 'pct' && <label>% WIN<input inputMode="decimal" className="cfg-num" value={edit.valor} required autoFocus onChange={e => setEdit({ ...edit, valor: e.target.value })} /></label>}
-      <div className="cfg-actions"><button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button><button type="button" className="secundario" onClick={() => setEdit(null)}>Cancelar</button></div>
-    </form>}
+      <div className="cfg-actions"><button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar y cerrar'}</button><button type="button" className="secundario" disabled={busy} onClick={() => setEdit(null)}>Cancelar</button></div>
+    </fieldset></form>}
     <table className="cfg-table">
       <thead><tr><th>Ajuste</th><th className="n">Valor</th><th>Para qué sirve</th><th /></tr></thead>
       <tbody>{AJUSTES.map(a => <tr key={a.key}>

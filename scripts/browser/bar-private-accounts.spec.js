@@ -75,7 +75,7 @@ test('Administración: condiciones individuales y previsualización sólo dentro
  await expect(page.getByLabel('Descuento sobre precio público (%)',{exact:true})).toHaveValue('50')
  await page.getByLabel('Descuento sobre precio público (%)',{exact:true}).fill('30')
  await expect(page.getByText('Previsualización de precios especiales · sólo Administración',{exact:true})).toBeVisible()
- await page.getByRole('button',{name:'Guardar condiciones de esta cuenta',exact:true}).click()
+ await page.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
  await expect.poll(()=>s.requests.filter(p=>p.action==='bar.inventory.private.save').length).toBe(1)
  const p=s.requests.find(p=>p.action==='bar.inventory.private.save')
  expect(p.configuration.discountPercent).toBe(30);expect(p.configuration.minMarkupPercent).toBe(10);expect(p.configuration.roundingStep).toBe(500)

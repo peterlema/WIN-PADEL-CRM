@@ -1,4 +1,5 @@
 import CalendarReveal,{revealCalendarDetails} from './CalendarReveal.jsx'
+import useActionLock from './useActionLock.js'
 import {useState} from 'react'
 import {callApi} from '../api.js'
 import Modal from './Modal.jsx'
@@ -8,6 +9,7 @@ import {money,timestamp,longDate} from '../calendarUtils.js'
 const methods={CASH:'Efectivo',TRANSFER:'Transferencia',CARD:'Tarjeta',OTHER:'Otro'}
 const actions={CORRECT:'Corregir pago',VOID:'Anular por error',REFUND:'Registrar devolución',PRICE:'Ajustar precio / descuento'}
 export default function PaymentAdjustments({bookingId,movementId,operationId,onChanged,disabled=false}){
+ const actionLock=useActionLock()
  const [data,setData]=useState(null),[form,setForm]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[pending,setPending]=useState(null)
  const params={...(bookingId?{id:bookingId}:{}),...(movementId?{movementId}:{}),...(operationId?{operationId}:{})}
  const chosen=data?.payments.find(p=>p.movementId===form?.movementId)
@@ -17,25 +19,26 @@ export default function PaymentAdjustments({bookingId,movementId,operationId,onC
   setForm(f=>({...f,mode,movementId:pay?.movementId||'',amount:moneyInputValue(mode==='REFUND'?Math.min(Number(pay?.net||0),book?Number(pay?.applied||0):Number(pay?.net||0)):Number(pay?.amount||0)),method:pay?.method||'TRANSFER'}));setError('')
  }
  async function open(){
+  if(busy||!actionLock.acquire())return
   setBusy(true);setError('')
-  try{const d=await callApi('calendar.payment.context',params);if(!d.booking&&!d.payments.length)throw new Error('Este registro no tiene un cobro para corregir.');setData(d);const pay=d.payments.find(p=>!p.voided)||d.payments[0];setForm({mode:pay?'CORRECT':'PRICE',movementId:pay?.movementId||'',amount:moneyInputValue(pay?.amount||0),method:pay?.method||'TRANSFER',agreedFinal:moneyInputValue(d.booking?.price??0),reason:''})}catch(e){setError(e.message)}finally{setBusy(false)}
+  try{const d=await callApi('calendar.payment.context',params);if(!d.booking&&!d.payments.length)throw new Error('Este registro no tiene un cobro para corregir.');setData(d);const pay=d.payments.find(p=>!p.voided)||d.payments[0];setForm({mode:pay?'CORRECT':'PRICE',movementId:pay?.movementId||'',amount:moneyInputValue(pay?.amount||0),method:pay?.method||'TRANSFER',agreedFinal:moneyInputValue(d.booking?.price??0),reason:''})}catch(e){setError(e.message)}finally{actionLock.release();setBusy(false)}
  }
- function close(){if(!busy&&!pending){setForm(null);setError('')}}
+ function close(){if(!busy&&!pending&&!actionLock.isActive()){setForm(null);setError('')}}
  function done(d){setData(d);setForm(null);setPending(null);onChanged?.(d)}
  async function submit(e){
-  e.preventDefault();if(busy||pending)return
+  e.preventDefault();if(busy||pending||!actionLock.acquire())return
   const payload={...params,...(book?{id:book.id,revision:book.revision}:{}),requestId:crypto.randomUUID(),mode:form.mode,reason:form.reason.trim(),
    ...(form.mode!=='PRICE'?{movementId:chosen?.movementId,version:chosen?.version,method:form.method,amount:form.mode==='VOID'?0:parseMoneyInput(form.amount)}:{}),
    ...(book?{agreedFinal:parseMoneyInput(form.agreedFinal)}:{}),...(form.mode==='REFUND'?{shiftId:data.shiftId}:{})}
   setBusy(true);setError('')
-  try{done(await callApi('calendar.payment.adjust',payload))}catch(e){setError(e.message);if(e.network||e.status>=500)setPending(payload)}finally{setBusy(false)}
+  try{done(await callApi('calendar.payment.adjust',payload))}catch(e){setError(e.message);if(e.network||e.status>=500)setPending(payload)}finally{actionLock.release();setBusy(false)}
  }
  async function recover(retry=false){
-  if(busy||!pending)return;setBusy(true)
-  try{if(retry)done(await callApi('calendar.payment.adjust',pending));else{const r=await callApi('calendar.request',{requestId:pending.requestId});if(r.found)done(r.result);else setError('Todavía no hay un resultado confirmado. Podés reintentar la misma solicitud.')}}catch(e){setError(e.message)}finally{setBusy(false)}
+  if(busy||!pending||!actionLock.acquire())return;setBusy(true)
+  try{if(retry)done(await callApi('calendar.payment.adjust',pending));else{const r=await callApi('calendar.request',{requestId:pending.requestId});if(r.found)done(r.result);else setError('Todavía no hay un resultado confirmado. Podés reintentar la misma solicitud.')}}catch(e){setError(e.message)}finally{actionLock.release();setBusy(false)}
  }
  return <><button type="button" className="secundario win-rec-light" disabled={disabled||busy} onClick={open}>Corregir pago / Devolver</button>{error&&!form&&<CalendarReveal watch={error} className="error" role="alert">{error}</CalendarReveal>}
- {form&&<Modal titulo="Pagos y correcciones" onCerrar={close} footer={<><button type="button" className="secundario" disabled={busy||!!pending} onClick={close}>Cancelar</button><button type="submit" form="payment-adjustment-form" disabled={busy||!!pending||!data.canWrite||(form.mode==='REFUND'&&!data.shiftId)}>{busy?'Guardando…':form.mode==='REFUND'?'Guardar devolución':'Guardar corrección'}</button></>}>
+ {form&&<Modal busy={busy} closeDisabled={Boolean(pending)} titulo="Pagos y correcciones" onCerrar={close} footer={<><button type="button" className="secundario" disabled={busy||!!pending} onClick={close}>Cancelar</button><button type="submit" form="payment-adjustment-form" disabled={busy||!!pending||!data.canWrite||(form.mode==='REFUND'&&!data.shiftId)}>{busy?'Guardando…':form.mode==='REFUND'?'Guardar devolución':'Guardar corrección'}</button></>}>
  {error&&<CalendarReveal watch={error} className="error" role="alert">{error}</CalendarReveal>}
  {pending&&<div role="status"><p>El resultado no pudo confirmarse. Consultá antes de volver a registrar.</p><button type="button" disabled={busy} onClick={()=>recover()}>Consultar resultado</button><button type="button" disabled={busy} onClick={()=>recover(true)}>Reintentar misma solicitud</button></div>}
  {book&&<p>Fecha a ajustar: {longDate(book.date)} · {book.start} · {book.court}.{data.appliedToAnotherDate?' El pago se trasladó a esta fecha al registrar la ausencia.':''}</p>}

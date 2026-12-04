@@ -1,3 +1,4 @@
+import useActionLock from './useActionLock.js'
 import {useEffect,useState} from 'react'
 import {callApi,clearToken} from '../api.js'
 
@@ -12,6 +13,7 @@ const capabilities={
 }
 
 export default function UserManagement(){
+ const actionLock=useActionLock()
  const [data,setData]=useState(null),[error,setError]=useState(''),[ok,setOk]=useState(''),[busy,setBusy]=useState(false)
  const [form,setForm]=useState(null),[role,setRole]=useState(null)
  async function load(){const r=await callApi('users.list');setData(r)}
@@ -19,7 +21,7 @@ export default function UserManagement(){
  const change=patch=>setForm(f=>({...f,...patch,requestId:crypto.randomUUID()}))
  const changeRole=patch=>setRole(r=>({...r,...patch,requestId:crypto.randomUUID()}))
  async function save(e,action,payload){
-  e.preventDefault();if(busy)return;setBusy(true);setError('');setOk('')
+  e.preventDefault();if(busy||!actionLock.acquire())return;setBusy(true);setError('');setOk('')
   try{
    const r=await callApi(action,payload)
    setForm(null);setRole(null)
@@ -27,7 +29,7 @@ export default function UserManagement(){
    setOk(action==='users.role.save'?'Rol creado. Ya podés asignarlo a un usuario.':'Usuario guardado. Los cambios de acceso se aplican al volver a ingresar.')
    await load()
   }catch(e){setError(e.message+(e.network?' Podés reintentar sin cambiar los datos; se conserva la misma solicitud.':''))}
-  finally{setBusy(false)}
+  finally{actionLock.release();setBusy(false)}
  }
  function edit(u){setError('');setOk('');setRole(null);setForm({...u,pin:'',requestId:crypto.randomUUID()})}
  if(!data)return <section className="cfg-card">{error?<p className="cfg-msg error" role="alert">{error}</p>:<p>Cargando usuarios…</p>}</section>
@@ -46,7 +48,7 @@ export default function UserManagement(){
    {selected&&<p className="cfg-muted cfg-form-title">{capabilities[selected.baseRole]}</p>}
    {form.id&&<p className="cfg-muted cfg-form-title">Dejá el PIN vacío para conservarlo. Cambiar el PIN o el rol cierra sus sesiones anteriores. Desactivar el acceso conserva todo el historial.</p>}
    {self&&<p className="cfg-muted cfg-form-title">Tu propio usuario conserva el acceso de administrador. Si cambiás tu PIN, tendrás que volver a ingresar.</p>}
-   <div className="cfg-actions"><button disabled={busy}>{busy?'Guardando…':'Guardar usuario'}</button><button type="button" className="secundario" onClick={()=>setForm(null)}>Cancelar</button></div>
+   <div className="cfg-actions"><button disabled={busy}>{busy?'Guardando…':'Guardar y cerrar'}</button><button type="button" className="secundario" onClick={()=>setForm(null)}>Cancelar</button></div>
   </fieldset></form>}
   <div style={{overflowX:'auto'}}><table className="cfg-table"><thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Acceso</th><th/></tr></thead><tbody>{data.users.map(u=><tr key={u.id} className={u.enabled?'':'baja'}><td>{u.name}</td><td>{u.username}</td><td>{data.roles.find(r=>r.id===u.roleId)?.name||profiles[u.role]}</td><td>{u.enabled?'Activo':'Inactivo'}{u.lockedUntil&&Date.parse(u.lockedUntil)>Date.now()?' · Bloqueo temporal':''}</td><td><button className="enlace" type="button" disabled={busy} onClick={()=>edit(u)}>Editar / cambiar PIN</button></td></tr>)}</tbody></table></div>
   <div className="cfg-head" style={{marginTop:24}}><h3>Roles disponibles</h3><button type="button" className="secundario" disabled={busy} onClick={()=>{setForm(null);setError('');setRole({name:'',baseRole:'RECEPTION',requestId:crypto.randomUUID()})}}>+ Rol</button></div>
