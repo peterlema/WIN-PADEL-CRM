@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: int01-${{ github.ref }}
+  group: int01-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   regression:
@@ -72,6 +72,10 @@ jobs:
         env:
           ADM_TEST_DATABASE_URL: postgresql://postgres:isolated-int01@127.0.0.1:5432/int01
   browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [release, release-bar-legacy, calendar-colors, settlement, bar-products-finance]
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -82,10 +86,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
-      - run: npx playwright install chrome webkit
-      - run: npx playwright test --config=playwright.release.config.js
+      - run: npx playwright install chrome chromium webkit
+      - run: npm run build
+      - run: npx playwright test --config=playwright.${{ matrix.config }}.config.js --workers=2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: int01-browser
+          name: int01-browser-${{ matrix.config }}
           path: test-results/
