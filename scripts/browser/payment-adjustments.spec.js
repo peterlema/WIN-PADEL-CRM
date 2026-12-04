@@ -1,4 +1,44 @@
 import {test,expect} from '@playwright/test'
+
+test('Recepción cierra y concilia una devolución con neto negativo sin inventar diferencias',async({page})=>{
+ await boot(page)
+ const fixture=await page.evaluate(async()=>{
+  const {callApi}=await import('/src/api.js'),{demoCall}=await import('/src/demo/database.js')
+  const {today,addDays}=await import('/src/calendarUtils.js'),date=today(),uuid=()=>crypto.randomUUID()
+  const {shift:initial}=await callApi('ops.overview')
+  await demoCall('ops.control',{requestId:uuid(),operation:'close',shiftId:initial.id,cash:50000,transfer:0,count:0},'a'.repeat(64))
+  const previous=await callApi('ops.control',{requestId:uuid(),operation:'open',date:addDays(date,-1),cash:50000})
+  let booking=await callApi('calendar.create',{requestId:uuid(),kind:'RESERVA',date:addDays(date,7),court:'C4',start:'12:00',duration:90,customerName:'Devolución REC-01',phone:'1100000000',pricePolicy:'STANDARD'})
+  booking=await callApi('calendar.pay',{requestId:uuid(),id:booking.id,shiftId:previous.id,cash:0,transfer:100000})
+  await callApi('ops.control',{requestId:uuid(),operation:'close',shiftId:previous.id,cash:50000,transfer:100000,count:1})
+  const shift=await callApi('ops.control',{requestId:uuid(),operation:'open',date,cash:50000})
+  const context=await callApi('calendar.payment.context',{id:booking.id}),payment=context.payments[0]
+  await callApi('calendar.payment.adjust',{requestId:uuid(),id:booking.id,revision:context.booking.revision,mode:'REFUND',movementId:payment.movementId,version:payment.version,amount:1000.25,method:'TRANSFER',shiftId:shift.id,reason:'Devolución en demo de un cobro anterior'})
+  return {date,shiftId:shift.id}
+ })
+ await page.getByRole('navigation',{name:'Secciones'}).getByRole('link',{name:'Recepción',exact:true}).click()
+ await expect(page.getByRole('button',{name:/^Neto de transferencias/})).toContainText('1.000,25')
+ await page.getByRole('button',{name:'Cerrar turno',exact:false}).click()
+ await page.getByLabel('Efectivo físico contado ($)',{exact:true}).fill('50.000')
+ await page.getByLabel('Neto verificado de transferencias ($)',{exact:true}).fill('-1.000,25')
+ await page.getByLabel('Cantidad de comprobantes',{exact:true}).fill('1')
+ await expect(page.getByRole('status').filter({hasText:'Diferencia de transferencias'})).toContainText('Diferencia de transferencias: $0')
+ await page.getByLabel('Es el último turno de la jornada',{exact:true}).check()
+ await page.getByRole('button',{name:'Confirmar cierre del turno',exact:true}).click()
+ await expect(page.getByRole('heading',{name:'Caja sin turno abierto',exact:true})).toBeVisible()
+ await page.getByLabel('Neto verificado de transferencias ($)',{exact:true}).fill('-1.000,25')
+ await page.getByLabel('Cantidad de comprobantes',{exact:true}).fill('1')
+ await page.getByRole('button',{name:'Confirmar conciliación general',exact:true}).click()
+ await expect(page.getByText(/Último control: CONFIRMED/)).toBeVisible()
+ const final=await page.evaluate(async({date,shiftId})=>{
+  const {callApi}=await import('/src/api.js'),day=await callApi('ops.day',{date})
+  return {status:day.control.status,net:Number(day.control.transfer_counted),shift:day.shifts.find(s=>s.id===shiftId)}
+ },fixture)
+ expect(final.status).toBe('CONFIRMED')
+ expect(final.net).toBe(-1000.25)
+ expect(final.shift.status).toBe('CLOSED')
+ expect(Number(final.shift.transferCounted)).toBe(-1000.25)
+})
 const popup=page=>page.getByRole('dialog',{name:'Pagos y correcciones',exact:true})
 async function boot(page){
  await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:5188'?route.continue():route.abort())
@@ -108,4 +148,69 @@ test('Recepción: corregir y anular un ingreso desde el historial sin formulario
  await save(page,'Ingreso duplicado por error')
  expect((await state()).op.status).toBe('VOID')
  expect((await state()).cash).toBe(1)
+})
+
+test('Recepción: las tarjetas muestran el turno actual y el detalle identifica una devolución',async({page})=>{
+ await boot(page)
+ await page.evaluate(async()=>{
+  const {callApi}=await import('/src/api.js')
+  const {shift}=await callApi('ops.overview')
+  const income=await callApi('ops.save',{requestId:crypto.randomUUID(),shiftId:shift.id,type:'OTRO',cash:12000,transfer:0,note:'Cobro de práctica'})
+  const ctx=await callApi('calendar.payment.context',{operationId:income.id})
+  const {movementId,version}=ctx.payments[0]
+  await callApi('calendar.payment.adjust',{requestId:crypto.randomUUID(),movementId,version,mode:'REFUND',amount:4000,method:'TRANSFER',shiftId:shift.id,reason:'Devolución de práctica'})
+ })
+ await page.getByRole('navigation',{name:'Secciones'}).getByRole('link',{name:'Recepción',exact:true}).click()
+ const history=page.locator('#ops-history')
+ await history.getByText('Filtros',{exact:true}).click()
+ await history.getByLabel('Período del historial').selectOption('YESTERDAY')
+ await history.getByLabel('Buscar',{exact:true}).fill('Concepto de otro turno')
+ await expect(history.getByText('No hay registros para estos filtros.')).toBeVisible()
+ await page.getByRole('button',{name:/^Efectivo esperado/}).click()
+ await expect(history.getByLabel('Período del historial')).toHaveValue('SHIFT')
+ await expect(history.getByLabel('Buscar',{exact:true})).toHaveValue('')
+ await expect(history.locator('.ops-history-summary')).toHaveText('1 movimiento · Caja actual')
+ await expect(history.getByRole('button',{name:/Cobro de práctica/})).toBeVisible()
+ await page.getByRole('button',{name:/^(Transferencias recibidas|Neto de transferencias)/}).click()
+ await expect(history.locator('.ops-history-summary')).toHaveText('1 movimiento · Caja actual')
+ await history.getByRole('button',{name:/Devolución de práctica/}).click()
+ await expect(history.locator('.ops-detail')).toContainText('Medio de pago: Transferencia')
+})
+
+test('Recepción: el historial conserva la auditoría del movimiento abierto ante respuestas fuera de orden',async({page})=>{
+ await boot(page)
+ await page.evaluate(async()=>{
+  const {callApi}=await import('/src/api.js')
+  const {demoDatabase}=await import('/src/demo/database.js')
+  const {shift}=await callApi('ops.overview')
+  const save=(note,cash)=>callApi('ops.save',{requestId:crypto.randomUUID(),shiftId:shift.id,type:'OTRO',cash,transfer:0,note})
+  const first=await save('Primer movimiento de prueba',5000)
+  const second=await save('Segundo movimiento de prueba',6000)
+  const db=await demoDatabase(),query=db.query.bind(db)
+  const waiting=new Promise(resolve=>{window.releaseHistoryAudit=resolve})
+  db.query=async(sql,params,...args)=>{
+   const result=await query(sql,params,...args)
+   if(params?.[1]==='detail'){
+    const {id}=JSON.parse(params[2])
+    if(id==='op:'+first.id){window.historyAuditWaiting=true;await waiting}
+    if(id==='op:'+second.id)window.historyAuditSecond=true
+   }
+   return result
+  }
+ })
+ await page.getByRole('navigation',{name:'Secciones'}).getByRole('link',{name:'Recepción',exact:true}).click()
+ const history=page.locator('#ops-history')
+ await history.getByRole('button',{name:/5\.000/}).click()
+ await page.waitForFunction(()=>window.historyAuditWaiting)
+ await history.getByRole('button',{name:/6\.000/}).click()
+ await page.waitForFunction(()=>window.historyAuditSecond)
+ await history.getByText('Ver auditoría',{exact:true}).click()
+ const events=history.locator('.ops-detail details')
+ await expect(events).toContainText('Segundo movimiento de prueba')
+ await page.evaluate(async()=>{
+  window.releaseHistoryAudit()
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+ })
+ await expect(events).toContainText('Segundo movimiento de prueba')
+ await expect(events).not.toContainText('Primer movimiento de prueba')
 })

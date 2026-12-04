@@ -49,7 +49,7 @@ test('rendición compacta: historial diario, borrador descartable y cobro mixto 
  await page.screenshot({path:test.info().outputPath('rendicion-compacta.png')})
  await modal.getByRole('button',{name:'Guardar rendición',exact:true}).click()
  await expect(page.getByRole('dialog',{name:'Rendición',exact:true})).toHaveCount(0)
- await expect(page.getByRole('button',{name:/Transferencias recibidas \$10\.000/})).toBeVisible()
+ await expect(page.getByRole('button',{name:/Neto de transferencias \$10\.000/})).toBeVisible()
  expect(await page.evaluate(async()=>{const {demoDatabase}=await import('/src/demo/database.js');return (await(await demoDatabase()).query("select count(*)::int n,sum(cash+transfer)::numeric total from win_ops_records where type='RENDICION' and status='ACTIVE'")).rows[0]})).toEqual({n:1,total:'30000.00'})
  expect(external).toEqual([]);expect(errors).toEqual([])
 })
