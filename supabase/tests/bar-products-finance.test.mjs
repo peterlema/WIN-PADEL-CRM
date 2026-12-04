@@ -49,8 +49,13 @@ await reject(async()=>save({id:tracked,name:'Bebida aislada',salePrice:2000,unit
 const s3=await place([{id:unknown,quantity:1}])
 let summary=(await inv('finance.snapshot')).summary
 assert.equal(num(summary.sales),13001);assert.equal(num(summary.collected),13001);assert.equal(num(summary.cash),11001);assert.equal(num(summary.transfer),2000);assert.equal(num(summary.unknownCostUnits),1);assert.equal(num(summary.cogs),4800.5);assert.equal(num(summary.units),4)
-let shift=(await inv('cash.state')).shift
-assert.equal(num((await inv('cash.state')).totals.cashExpected),61001)
+const initialCashState=await inv('cash.state')
+let shift=initialCashState.shift
+assert.equal(num(initialCashState.totals.cashExpected),61001)
+assert.deepEqual(
+ ['transfersReceived','transfersPaid','transfersNet','cardsReceived','cashNet'].map(key=>num(initialCashState.totals[key])),
+ [2000,0,2000,0,11001]
+)
 const s1Move=await sql('select id v from win_bar_cash_movements where order_id=$1',[s1.id])
 const change={requestId:uuid(),kind:'METHOD',movementId:s1Move,method:'TRANSFER',note:'Se registró medio incorrecto'}
 await inv('finance.adjust',change);await inv('finance.adjust',change)
@@ -67,6 +72,7 @@ assert.equal(await sql('select sum(quantity_change) v from win_bar_stock_movemen
 const correctedMove=await sql("select id v from win_bar_cash_movements where order_id=$1 and kind='CORRECTION'",[s1.id])
 await reject(()=>mut('finance.adjust',{kind:'METHOD',movementId:correctedMove,method:'CASH',note:'No mover un cobro parcialmente devuelto'}),'BAR_ADJUST_AMOUNT')
 await reject(()=>mut('finance.adjust',{kind:'REFUND',orderId:s1.id,amount:10000,method:'TRANSFER',note:'Intento fuera del saldo'}),'BAR_ADJUST_INVALID')
+await reject(()=>mut('finance.adjust',{kind:'VOID',orderId:s1.id,note:'Ya existe una devolución parcial'}),'BAR_VOID_AFTER_REFUND')
 await mut('finance.adjust',{kind:'VOID',orderId:s2.id,restock:true,note:'Venta por error no entregada'})
 assert.equal((await product(tracked)).stock,3)
 assert.equal(num((await inv('finance.snapshot')).summary.sales),10001)
@@ -102,10 +108,36 @@ const purchasePay={requestId:uuid(),purchaseId:savedPurchase.id,amount:2000,meth
 await inv('purchase.pay',purchasePay);await inv('purchase.pay',purchasePay)
 const purchaseMove=await sql('select id v from win_bar_cash_movements where purchase_id=$1',[purchasePay.purchaseId])
 const purchaseDetail=await inv('finance.detail',{movementId:purchaseMove});assert.equal(purchaseDetail.items.length,1);assert.equal(num(purchaseDetail.items[0].amount),2000)
-const centProducts=[];for(let i=0;i<3;i++)centProducts.push((await save({name:'Centavos aislados '+i,salePrice:1,unitCost:0.2,costEstimated:false})).id)
+await place([{id:tracked,quantity:5}])
+const weightedCosts=()=>sql('select jsonb_build_array(unit_cost,automatic_unit_cost,provisional_initial_cost,initial_basis_cost,initial_cost_fraction,cost_is_provisional,cost_version) v from win_products where id=$1',[tracked])
+const weightedBefore=await weightedCosts()
+const stopTracking={id:tracked,name:'Bebida aislada',salePrice:2000,stockTracked:false,costEstimated:false,updatedAt:(await product(tracked)).updatedAt}
+await reject(()=>save({...stopTracking,unitCost:1000}),'BAR_COST_WEIGHTED')
+await save({...stopTracking,unitCost:880})
+assert.equal((await product(tracked)).stockTracked,false)
+assert.deepEqual(await weightedCosts(),weightedBefore,'Desactivar stock conserva el promedio y su base')
+const centProducts=[];for(let i=0;i<4;i++)centProducts.push((await save({name:'Centavos aislados '+i,salePrice:1,unitCost:0.2,costEstimated:false})).id)
 const centSale=await place(centProducts.map(id=>({id,quantity:1})))
-await mut('finance.adjust',{kind:'REFUND',orderId:centSale.id,amount:0.01,method:'CASH',note:'Ajuste de centavo aislado'})
-const centRows=(await inv('finance.snapshot')).products.filter(p=>centProducts.includes(p.product_id));assert.ok(Math.abs(centRows.reduce((n,p)=>n+num(p.revenue),0)-2.99)<1e-8);assert.ok(centRows.every(p=>Math.abs(num(p.revenue)*100-Math.round(num(p.revenue)*100))<1e-8))
+await mut('finance.adjust',{kind:'REFUND',orderId:centSale.id,amount:0.02,method:'CASH',note:'Ajuste de centavos aislado'})
+const centRows=(await inv('finance.snapshot')).products.filter(p=>centProducts.includes(p.product_id))
+assert.equal(centRows.reduce((sum,row)=>sum+Math.round(num(row.revenue)*100),0),398)
+assert.ok(centRows.every(row=>num(row.revenue)<=1),'Una devolución no puede aumentar los ingresos de una línea')
+const fractionalProducts=[]
+for(let i=0;i<3;i++)fractionalProducts.push((await save({name:'Devoluciones acumuladas '+i,salePrice:0.01,unitCost:0,costEstimated:false})).id)
+const fractionalSale=await place(fractionalProducts.map(id=>({id,quantity:1})))
+for(let i=0;i<3;i++)await mut('finance.adjust',{kind:'REFUND',orderId:fractionalSale.id,amount:0.01,method:'CASH',note:'Devolución acumulada de un centavo'})
+const fractionalRows=(await inv('finance.snapshot')).products.filter(row=>fractionalProducts.includes(row.product_id))
+assert.equal(fractionalRows.length,3)
+assert.ok(fractionalRows.every(row=>num(row.revenue)===0),'Las devoluciones acumuladas no pueden exceder el importe de una línea')
+assert.deepEqual(detail.order.paidByMethod,{CASH:0,TRANSFER:9001,CARD:0})
+const beforeMargin=(await inv('finance.snapshot')).summary
+const previouslyUnknown=await product(unknown)
+await save({id:unknown,name:previouslyUnknown.name,salePrice:1000,unitCost:200,costEstimated:false,updatedAt:previouslyUnknown.updatedAt})
+await place([{id:unknown,quantity:1}])
+const afterMargin=(await inv('finance.snapshot')).summary
+assert.equal(num(afterMargin.unknownCostUnits),num(beforeMargin.unknownCostUnits))
+assert.equal(num(afterMargin.knownCostRevenue)-num(beforeMargin.knownCostRevenue),1000)
+assert.equal(num(afterMargin.grossMargin)-num(beforeMargin.grossMargin),800,'El margen parcial conserva ventas de costo conocido del mismo producto')
 const full=await inv('finance.snapshot',{start:'2026-01-01',end:'2026-12-31'});assert.ok(Math.abs(full.products.reduce((n,p)=>n+num(p.revenue),0)-num(full.summary.sales))<1e-8)
 await reject(()=>inv('finance.snapshot',{start:'2026-12-03',end:'2026-01-01'}),'BAR_FILTER_INVALID')
 const privateAccount=await mut('private.save',{id:null,customerId:null,holder:'Cuenta de prueba',type:'PARTNER',active:true,configuration:{discountPercent:0,minMarkupPercent:0,rounding:'NONE',roundingStep:1,exceptions:{},notes:'Prueba de anulaciones'}})
@@ -127,10 +159,43 @@ if(client){
  const expense=(await mut('cash.out',{shiftId:shift.id,kind:'EXPENSE',method:'CASH',amount:10,note:'Egreso concurrente aislado'})).id
  const p={requestId:uuid(),kind:'REVERSE',movementId:expense,note:'Reversión concurrente con mismo ID'}
  const results=await Promise.all(peers.map(peer=>peer.query("select win_bar_inventory_api($1,'finance.adjust',$2::jsonb) v",[admin,JSON.stringify(p)])));assert.equal(results[0].rows[0].v.id,results[1].rows[0].v.id)
- await Promise.all(peers.map(p=>p.end()));console.log('PASS Postgres concurrente: última unidad y corrección del mismo requestId una vez')
+ const parentA=(await mut('catalog.category.save',{name:'Categoría concurrente A'})).id
+ const parentB=(await mut('catalog.category.save',{name:'Categoría concurrente B'})).id
+ const child=(await mut('catalog.category.save',{name:'Subcategoría concurrente',parentId:parentA})).id
+ const childRecord=(await list()).categories.find(category=>category.id===child)
+ const writeCatalog=(peer,action,payload)=>peer.query(
+  'select win_bar_inventory_api($1,$2,$3::jsonb) v',[admin,action,JSON.stringify({requestId:uuid(),...payload})]
+ )
+ await peers[0].query('begin')
+ try{
+  await peers[0].query('select id from win_bar_categories where id=$1 for update',[child])
+  const productWrite=writeCatalog(peers[1],'catalog.product.save',{name:'Producto concurrente',categoryId:parentA,subcategoryId:child,salePrice:1}).then(()=>null,error=>error)
+  let blocked=false
+  for(let attempt=0;attempt<100&&!blocked;attempt++){
+   blocked=await sql('select cardinality(pg_blocking_pids($1))>0 v',[peers[1].processID])
+   if(!blocked)await new Promise(resolve=>setTimeout(resolve,20))
+  }
+  assert.ok(blocked,'La edición de categoría debe coexistir con una escritura concurrente de producto')
+  await writeCatalog(peers[0],'catalog.category.save',{id:child,name:childRecord.name,parentId:parentB,updatedAt:childRecord.updated_at})
+  await peers[0].query('commit')
+  assert.match((await productWrite)?.message||'',/BAR_CATEGORY_INVALID/)
+ }catch(error){await peers[0].query('rollback');throw error}
+ await Promise.all(peers.map(p=>p.end()));console.log('PASS Postgres concurrente: última unidad, corrección idempotente y jerarquía de categorías')
 }
+const available=num((await inv('cash.state')).totals.cashExpected)
+const shortage=(await mut('cash.out',{shiftId:shift.id,kind:'WITHDRAWAL',method:'CASH',amount:available,note:'Retiro íntegro para probar faltante'})).id
+assert.equal(num((await inv('cash.state')).totals.cashExpected),0)
+await reject(()=>mut('finance.adjust',{kind:'REFUND',orderId:s3.id,amount:1,method:'CASH',note:'Reintegro sin efectivo disponible'}),'BAR_ADJUST_CASH_INSUFFICIENT')
+await reject(()=>mut('finance.adjust',{kind:'VOID',orderId:s3.id,note:'Anulación sin efectivo disponible'}),'BAR_ADJUST_CASH_INSUFFICIENT')
+assert.equal(num((await inv('cash.state')).totals.cashExpected),0)
+await mut('finance.adjust',{kind:'REVERSE',movementId:shortage,note:'Se repone el retiro de prueba'})
 await mut('cash.close',{shiftId:shift.id,countedCash:num((await inv('cash.state')).totals.cashExpected),note:'Cierre aislado de prueba'})
 await reject(()=>mut('finance.adjust',{kind:'REFUND',orderId:s3.id,amount:1,method:'CASH',note:'Caja cerrada no permite'}),'BAR_SHIFT_NOT_OPEN')
 assert.equal(await sql("select has_table_privilege('anon','public.win_bar_finance_adjustments','SELECT') v"),false)
+for(const role of ['anon','authenticated','service_role']){
+ for(const fn of ['win_bar_catalog_api(text,text,jsonb)','win_bar_finance_api(text,text,jsonb)','win_bar_refund_lines_(uuid)']){
+  assert.equal(await sql('select has_function_privilege($1,$2::regprocedure,\'EXECUTE\') v',[role,'public.'+fn]),role==='service_role')
+ }
+}
 console.log('PASS catálogo flexible, borradores, costos desconocidos/estimados, stock único, snapshots, caja separada, medios, devoluciones/anulaciones, saldos, historial y permisos')
 await db.close()

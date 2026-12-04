@@ -13,13 +13,18 @@ function confirmed(action,r){return action==='bar.order.place'?typeof r?.id==='s
 async function query(call,j){
  return call('bar.request.status',{requestId:j.payload.requestId,kind:j.action==='bar.order.place'?'PLACE':j.action==='bar.order.pay'?'PAY':'INVENTORY',payload:inventoryTransactions.includes(j.action)?{...j.payload,action:j.action}:j.payload})
 }
-function clear(storage,owner){storage.removeItem(journalKey(owner))}
+function clear(storage,owner,requestId){
+ // A delayed confirmation may arrive after another view saved a new request.
+ let current
+ try{current=readBarTransaction(storage,owner)}catch{return}
+ if(current?.payload.requestId===requestId)storage.removeItem(journalKey(owner))
+}
 export async function recoverBarTransaction({call,storage,owner,retry=false}){
  const j=readBarTransaction(storage,owner)
  if(!j)return {state:'EMPTY'}
  let status
  try{status=await query(call,j)}catch(e){throw uncertain('UNAVAILABLE',e)}
- if(status.state==='FOUND'&&confirmed(j.action,status.result)){clear(storage,owner);return {state:'CONFIRMED',action:j.action,result:status.result}}
+ if(status.state==='FOUND'&&confirmed(j.action,status.result)){clear(storage,owner,j.payload.requestId);return {state:'CONFIRMED',action:j.action,result:status.result}}
  if(status.state==='NOT_FOUND'&&retry)return send(call,storage,owner,j)
  throw uncertain(status.state||'UNAVAILABLE')
 }
@@ -27,9 +32,9 @@ async function send(call,storage,owner,j){
  try{
   const r=await call(j.action,j.payload)
   if(!confirmed(j.action,r))throw Object.assign(new Error('Confirmación incompleta.'),{network:true})
-  clear(storage,owner);return {state:'CONFIRMED',action:j.action,result:r}
+  clear(storage,owner,j.payload.requestId);return {state:'CONFIRMED',action:j.action,result:r}
  }catch(e){
-  if(rejected(e)){clear(storage,owner);e.uncertain=false;throw e}
+  if(rejected(e)){clear(storage,owner,j.payload.requestId);e.uncertain=false;throw e}
   return recoverBarTransaction({call,storage,owner})
  }
 }
