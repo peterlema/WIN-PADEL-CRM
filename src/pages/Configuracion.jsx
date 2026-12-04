@@ -30,17 +30,17 @@ export default function Configuracion() {
   const [ajustes, setAjustes] = useState(null)
   const [admin, setAdmin] = useState(false)
 
-  async function cargar() {
+  async function cargar(confirmed=false) {
     try {
       const [r, a, me] = await Promise.all([callApi('config.list'), callApi('settings.get').catch(() => null), callApi('me')])
       setData(r); setAjustes(a); setAdmin(me.user.role === 'ADMIN'); setError('')
-    } catch (e) { setError(e.message) }
+    } catch (e) { setError((confirmed?'El cambio ya se guardó. No hace falta repetirlo. No se pudo actualizar la lista: ':'')+e.message) }
   }
   useEffect(() => { cargar() }, [])
   async function guardar(action, params, mensaje) {
     if (busy || !actionLock.acquire()) return false
     setBusy(true); setError(''); setOk('')
-    try { await callApi(action, params); setOk(mensaje); try { await cargar() } catch (e) { setError('El cambio ya se guardó. No hace falta repetirlo. No se pudo actualizar la lista: '+e.message) }; return true }
+    try { await callApi(action, params); setOk(mensaje); await cargar(true); return true }
     catch (e) { setError(e.message); return false }
     finally { actionLock.release();setBusy(false) }
   }
