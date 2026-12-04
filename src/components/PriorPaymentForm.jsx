@@ -1,3 +1,4 @@
+import CalendarReveal from './CalendarReveal.jsx'
 import {useState} from 'react'
 import {money,shortDate} from '../calendarUtils.js'
 import {moneyInputValue,parseMoneyInput} from '../money.js'
@@ -17,7 +18,7 @@ export default function PriorPaymentForm({booking,disabled,onSave,onCancel}){
  }
  return <form className="m05-detail" onSubmit={submit}>
   <fieldset disabled={disabled}>
-   <h3>Pagado anteriormente</h3>
+   <CalendarReveal as="h3">Pagado anteriormente</CalendarReveal>
    <p>Saldo pendiente de esta fecha <strong>{money(draft.expectedBalance)}</strong>. El importe reconocido reduce el saldo y deja la Caja intacta.</p>
    <label>Importe pagado anteriormente ($)<MoneyInput value={draft.amount} min={0.01} max={draft.expectedBalance} required onChange={event=>setDraft({...draft,amount:event.target.value})}/></label>
    <label>Fecha en que se recibió el pago<input type="date" value={draft.paidDate} max={cutover||undefined} required onChange={event=>setDraft({...draft,paidDate:event.target.value})}/></label>

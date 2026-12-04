@@ -1,3 +1,4 @@
+import CalendarReveal,{revealCalendarDetails} from './CalendarReveal.jsx'
 import {useState} from 'react'
 import {callApi} from '../api.js'
 import Modal from './Modal.jsx'
@@ -33,9 +34,9 @@ export default function PaymentAdjustments({bookingId,movementId,operationId,onC
   if(busy||!pending)return;setBusy(true)
   try{if(retry)done(await callApi('calendar.payment.adjust',pending));else{const r=await callApi('calendar.request',{requestId:pending.requestId});if(r.found)done(r.result);else setError('Todavía no hay un resultado confirmado. Podés reintentar la misma solicitud.')}}catch(e){setError(e.message)}finally{setBusy(false)}
  }
- return <><button type="button" className="secundario win-rec-light" disabled={disabled||busy} onClick={open}>Corregir pago / Devolver</button>{error&&!form&&<p role="alert" className="error">{error}</p>}
+ return <><button type="button" className="secundario win-rec-light" disabled={disabled||busy} onClick={open}>Corregir pago / Devolver</button>{error&&!form&&<CalendarReveal watch={error} className="error" role="alert">{error}</CalendarReveal>}
  {form&&<Modal titulo="Pagos y correcciones" onCerrar={close} footer={<><button type="button" className="secundario" disabled={busy||!!pending} onClick={close}>Cancelar</button><button type="submit" form="payment-adjustment-form" disabled={busy||!!pending||!data.canWrite||(form.mode==='REFUND'&&!data.shiftId)}>{busy?'Guardando…':form.mode==='REFUND'?'Guardar devolución':'Guardar corrección'}</button></>}>
- {error&&<p role="alert" className="error">{error}</p>}
+ {error&&<CalendarReveal watch={error} className="error" role="alert">{error}</CalendarReveal>}
  {pending&&<div role="status"><p>El resultado no pudo confirmarse. Consultá antes de volver a registrar.</p><button type="button" disabled={busy} onClick={()=>recover()}>Consultar resultado</button><button type="button" disabled={busy} onClick={()=>recover(true)}>Reintentar misma solicitud</button></div>}
  {book&&<p>Fecha a ajustar: {longDate(book.date)} · {book.start} · {book.court}.{data.appliedToAnotherDate?' El pago se trasladó a esta fecha al registrar la ausencia.':''}</p>}
  <form id="payment-adjustment-form" onSubmit={submit}><fieldset disabled={busy||!!pending||!data.canWrite}>
@@ -49,7 +50,7 @@ export default function PaymentAdjustments({bookingId,movementId,operationId,onC
  {book&&<><label>Precio final acordado de esta fecha ($)<MoneyInput required value={form.agreedFinal} onChange={e=>setForm(f=>({...f,agreedFinal:e.target.value}))}/></label><small>Modificar el precio no registra dinero. Se ajusta sólo esta fecha, sin cambiar el abono semanal.</small></>}
  <label>Motivo<input required minLength={5} maxLength={400} value={form.reason} onChange={e=>setForm(f=>({...f,reason:e.target.value}))} placeholder="Por ejemplo: se eligió efectivo por error"/></label>
  </fieldset></form>
- <details><summary>Historial de correcciones y devoluciones ({data.events.length})</summary>{data.events.length?data.events.map(e=><article key={e.id}><strong>{actions[e.action]}</strong><p>{timestamp(e.created_at)} · {e.author}</p><p>{e.reason}{e.amount!=null?' · '+money(e.amount):''}</p></article>):<p>Sin correcciones anteriores.</p>}</details>
+ <details onToggle={revealCalendarDetails}><summary>Historial de correcciones y devoluciones ({data.events.length})</summary>{data.events.length?data.events.map(e=><article key={e.id}><strong>{actions[e.action]}</strong><p>{timestamp(e.created_at)} · {e.author}</p><p>{e.reason}{e.amount!=null?' · '+money(e.amount):''}</p></article>):<p>Sin correcciones anteriores.</p>}</details>
  </Modal>}
  </>
 }
