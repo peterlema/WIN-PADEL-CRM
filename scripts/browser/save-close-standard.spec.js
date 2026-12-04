@@ -36,7 +36,7 @@ for(const kind of ['RESERVA','CLASE'])test(kind+': guardar cierra, refresca; sal
  await page.getByRole('button',{name:kind==='CLASE'?'Dictada':'Jugado',exact:true}).click()
  await page.getByRole('dialog').getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
  await expect(page.getByRole('dialog')).toHaveCount(0)
- await expect(card).toContainText(kind==='CLASE'?'Dictada':'Jugado')
+ await expect(card).toContainText(kind==='CLASE'?'Dictada':'Jugada')
  const after=await snapshot(page,fixture)
  expect(after.booking.status).toBe('PERFORMED')
  expect(after.financial).toEqual(before.financial)
@@ -159,4 +159,35 @@ test('Configuración: error conserva el formulario y el reintento cierra sin rec
  await page.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
  await expect(page.getByLabel('Nombre',{exact:true})).toHaveCount(0)
  await expect(page.locator('.cfg-table')).toContainText('Profesor estándar')
+})
+
+test('Clientes: error conserva ficha; guardar cierra y actualiza la lista',async({page})=>{
+ await boot(page)
+ await page.getByRole('button',{name:'Clientes',exact:true}).click()
+ await page.getByRole('button',{name:'Agregar cliente',exact:true}).click()
+ const editor=page.locator('form').filter({has:page.getByRole('heading',{name:'Nuevo cliente',exact:true})})
+ await editor.getByLabel('Nombre completo',{exact:true}).fill('Cliente estándar guardado')
+ await editor.getByLabel('Teléfono',{exact:true}).fill('1155550101')
+ await page.evaluate(async()=>{
+  const {demoDatabase}=await import('/src/demo/database.js'),db=await demoDatabase(),query=db.query.bind(db)
+  let reject=true
+  db.query=async(sql,params,...rest)=>{if(params?.[1]==='customer.save'&&reject){reject=false;throw new Error('PRUEBA_RECHAZADA')}return query(sql,params,...rest)}
+ })
+ await editor.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
+ await expect(editor.getByRole('alert').first()).toBeVisible()
+ await expect(editor.getByLabel('Nombre completo',{exact:true})).toHaveValue('Cliente estándar guardado')
+ await editor.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
+ await expect(editor).toHaveCount(0)
+ await expect(page.locator('.m05-client-list')).toContainText('Cliente estándar guardado')
+})
+
+test('Horarios de Recepción: guardar cierra y la reapertura muestra el horario',async({page})=>{
+ await boot(page)
+ await page.getByRole('button',{name:'Horarios de recepción',exact:true}).click()
+ const editor=page.getByRole('dialog',{name:'Horarios de recepción',exact:true})
+ await expect(editor.getByLabel('Persona',{exact:true}).locator('option')).not.toHaveCount(0)
+ await editor.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
+ await expect(editor).toHaveCount(0)
+ await page.getByRole('button',{name:'Horarios de recepción',exact:true}).click()
+ await expect(editor).toContainText('09:00–17:00')
 })
