@@ -36,10 +36,29 @@ jobs:
       - run: npm run build
       - name: Usar espejo de Ubuntu disponible para los navegadores
         run: printf '%s\n' 'http://azure.archive.ubuntu.com/ubuntu' | sudo tee /etc/apt/apt-mirrors.txt
-      - run: npx playwright install --with-deps chrome webkit
-      - run: npx playwright test --config=playwright.payment-adjustments.config.js
+      - run: npx playwright install --with-deps chrome
+      - run: npx playwright test --config=playwright.payment-adjustments.config.js --project=Chrome
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: payment-adjustments-browser
+          name: payment-adjustments-chrome
+          path: test-results/
+  safari:
+    # Run WebKit on macOS: the in-memory WASM demo intermittently fails to boot on Linux WebKit.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install webkit
+      - run: npx playwright test --config=playwright.payment-adjustments.config.js --project=Safari-WebKit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: payment-adjustments-safari
           path: test-results/
