@@ -1,0 +1,30 @@
+name: Estado de rendición en Calendario
+on:
+  push:
+    branches: [feat/calendar-class-settlement]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/class-settlement.test.mjs
+      - run: node scripts/settlement-workbench.test.mjs
+      - run: node scripts/calendar-attendance-save.test.mjs
+      - run: node scripts/prior-payment.test.mjs
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install chrome webkit
+      - run: npx playwright test --config=playwright.class-settlement.config.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: class-settlement-browser
+          path: test-results/
