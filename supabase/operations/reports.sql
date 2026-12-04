@@ -1,3 +1,15 @@
+-- Classify compensating Bar entries for reporting, keeping their signed amount,
+-- method and date. Never remove the original or its reversal from the ledger.
+create or replace function public.win_admin_bar_kind_(kind_ text,order_ uuid,original_kind_ text)
+returns text language sql immutable security invoker set search_path='' as $$
+ select case
+  when kind_ in ('CORRECTION','REVERSAL') and order_ is not null then 'SALE'
+  when kind_='REVERSAL' then coalesce(original_kind_,kind_)
+  else kind_ end
+$$;
+revoke all on function public.win_admin_bar_kind_(text,uuid,text) from public,anon,authenticated;
+grant execute on function public.win_admin_bar_kind_(text,uuid,text) to service_role;
+
 -- Capacidad real configurada por Administración; no se inventa una semana de 408 h.
 create table if not exists public.win_ops_availability (
  business_date date not null, court text not null check(court in ('C1','C2','C3','C4')),
