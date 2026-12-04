@@ -1,4 +1,12 @@
 const messages: Record<string,string> = {
+ PRIOR_PAYMENT_DISABLED:'El registro de pagos anteriores a WIN está deshabilitado.',
+ PRIOR_PAYMENT_CONFIRMATION_REQUIRED:'Confirmá que el dinero se recibió antes de usar WIN.',
+ PRIOR_PAYMENT_DATE_INVALID:'Ingresá la fecha real del pago, anterior al inicio de WIN.',
+ PRIOR_PAYMENT_BALANCE_CHANGED:'El saldo cambió. Volvé a abrir el detalle y verificá el importe pendiente.',
+ PRIOR_PAYMENT_ALREADY_RECOGNIZED:'Esta fecha ya tiene un pago anterior a WIN reconocido.',
+ PRIOR_PAYMENT_NOT_ELIGIBLE:'Esta fecha no está disponible para reconocer un pago anterior a WIN.',
+ PRIOR_PAYMENT_TRANSFER_REVIEW:'La fecha tiene un pago anterior a WIN. Conservá su reconocimiento y revisá el cambio con Administración.',
+ PRIOR_PAYMENT_SETTINGS_INVALID:'Revisá la configuración del registro de pagos anteriores a WIN.',
  PAYMENT_NOT_ACTIVE:'El pago cambió o ya fue anulado. Actualizá sus datos.',
  REFUND_EXCEEDS_PAYMENT:'El importe supera lo disponible para devolver en ese pago.',
  INSUFFICIENT_CASH:'No hay suficiente efectivo disponible en la caja abierta para esta devolución.',

@@ -12,8 +12,12 @@ if(process.env.PAYMENT_TEST_DATABASE_URL){
  const {Client}=await import('pg');pgClient=new Client({connectionString:process.env.PAYMENT_TEST_DATABASE_URL});await pgClient.connect()
  db={query:(...args)=>pgClient.query(...args),exec:s=>pgClient.query(s),close:()=>pgClient.end()}
 }else db=new PGlite({extensions:{btree_gist,pgcrypto}})
-await initializeDemo(db,path=>source(path==='operations/abonos-desk.sql'?'migrations/20261201223941_win_abonos_desk.sql':path))
-await db.exec(source('migrations/20261201225807_win_abono_interest_reactivation.sql'))
+const migrationPath='migrations/20261203013237_win_payment_adjustments.sql'
+assert.equal(source(migrationPath),source('operations/payment-adjustments.sql'),'La migración publicada coincide con el SQL de desarrollo')
+await initializeDemo(db,path=>{
+ if(path==='operations/abonos-desk.sql')return source('migrations/20261201223941_win_abonos_desk.sql')+'\n'+source('migrations/20261201225807_win_abono_interest_reactivation.sql')
+ return source(path==='operations/payment-adjustments.sql'?migrationPath:path)
+})
 const admin='a'.repeat(64),rec='b'.repeat(64),bar='c'.repeat(64),uuid=()=>crypto.randomUUID()
 const sql=async(s,p=[])=>(await db.query(s,p)).rows[0]?.v
 const call=async(action,p={},token=rec)=>{
@@ -24,9 +28,6 @@ const call=async(action,p={},token=rec)=>{
 
 
 
-const migration=source('migrations/20261203013237_win_payment_adjustments.sql')
-assert.equal(migration,source('operations/payment-adjustments.sql'),'La migración publicada coincide con el SQL de desarrollo')
-await db.exec(migration)
 const today=await sql('select public.win_config_today_()::text v'),date=await sql("select (public.win_config_today_()+7)::text v")
 const shift=(await call('calendar.collection.context')).shift.id
 const create=async(court,start='10:00')=>call('calendar.create',{requestId:uuid(),kind:'RESERVA',date,court,start,duration:90,customerName:'Pago prueba '+court+start,phone:'11555'+String(Math.random()).slice(2,8),pricePolicy:'STANDARD'})
