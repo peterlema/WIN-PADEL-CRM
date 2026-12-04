@@ -109,3 +109,68 @@ test('Recepción: corregir y anular un ingreso desde el historial sin formulario
  expect((await state()).op.status).toBe('VOID')
  expect((await state()).cash).toBe(1)
 })
+
+test('Recepción: las tarjetas muestran el turno actual y el detalle identifica una devolución',async({page})=>{
+ await boot(page)
+ await page.evaluate(async()=>{
+  const {callApi}=await import('/src/api.js')
+  const {shift}=await callApi('ops.overview')
+  const income=await callApi('ops.save',{requestId:crypto.randomUUID(),shiftId:shift.id,type:'OTRO',cash:12000,transfer:0,note:'Cobro de práctica'})
+  const ctx=await callApi('calendar.payment.context',{operationId:income.id})
+  const {movementId,version}=ctx.payments[0]
+  await callApi('calendar.payment.adjust',{requestId:crypto.randomUUID(),movementId,version,mode:'REFUND',amount:4000,method:'TRANSFER',shiftId:shift.id,reason:'Devolución de práctica'})
+ })
+ await page.getByRole('navigation',{name:'Secciones'}).getByRole('link',{name:'Recepción',exact:true}).click()
+ const history=page.locator('#ops-history')
+ await history.getByText('Filtros',{exact:true}).click()
+ await history.getByLabel('Período del historial').selectOption('YESTERDAY')
+ await history.getByLabel('Buscar',{exact:true}).fill('Concepto de otro turno')
+ await expect(history.getByText('No hay registros para estos filtros.')).toBeVisible()
+ await page.getByRole('button',{name:/^Efectivo esperado/}).click()
+ await expect(history.getByLabel('Período del historial')).toHaveValue('SHIFT')
+ await expect(history.getByLabel('Buscar',{exact:true})).toHaveValue('')
+ await expect(history.locator('.ops-history-summary')).toHaveText('1 movimiento · Caja actual')
+ await expect(history.getByRole('button',{name:/Cobro de práctica/})).toBeVisible()
+ await page.getByRole('button',{name:/^(Transferencias recibidas|Neto de transferencias)/}).click()
+ await expect(history.locator('.ops-history-summary')).toHaveText('1 movimiento · Caja actual')
+ await history.getByRole('button',{name:/Devolución de práctica/}).click()
+ await expect(history.locator('.ops-detail')).toContainText('Medio de pago: Transferencia')
+})
+
+test('Recepción: el historial conserva la auditoría del movimiento abierto ante respuestas fuera de orden',async({page})=>{
+ await boot(page)
+ await page.evaluate(async()=>{
+  const {callApi}=await import('/src/api.js')
+  const {demoDatabase}=await import('/src/demo/database.js')
+  const {shift}=await callApi('ops.overview')
+  const save=(note,cash)=>callApi('ops.save',{requestId:crypto.randomUUID(),shiftId:shift.id,type:'OTRO',cash,transfer:0,note})
+  const first=await save('Primer movimiento de prueba',5000)
+  const second=await save('Segundo movimiento de prueba',6000)
+  const db=await demoDatabase(),query=db.query.bind(db)
+  const waiting=new Promise(resolve=>{window.releaseHistoryAudit=resolve})
+  db.query=async(sql,params,...args)=>{
+   const result=await query(sql,params,...args)
+   if(params?.[1]==='detail'){
+    const {id}=JSON.parse(params[2])
+    if(id==='op:'+first.id){window.historyAuditWaiting=true;await waiting}
+    if(id==='op:'+second.id)window.historyAuditSecond=true
+   }
+   return result
+  }
+ })
+ await page.getByRole('navigation',{name:'Secciones'}).getByRole('link',{name:'Recepción',exact:true}).click()
+ const history=page.locator('#ops-history')
+ await history.getByRole('button',{name:/5\.000/}).click()
+ await page.waitForFunction(()=>window.historyAuditWaiting)
+ await history.getByRole('button',{name:/6\.000/}).click()
+ await page.waitForFunction(()=>window.historyAuditSecond)
+ await history.getByText('Ver auditoría',{exact:true}).click()
+ const events=history.locator('.ops-detail details')
+ await expect(events).toContainText('Segundo movimiento de prueba')
+ await page.evaluate(async()=>{
+  window.releaseHistoryAudit()
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+ })
+ await expect(events).toContainText('Segundo movimiento de prueba')
+ await expect(events).not.toContainText('Primer movimiento de prueba')
+})
