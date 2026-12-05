@@ -132,11 +132,12 @@ test('Bar: producto descarta con X y guarda cerrando y actualizando el catálogo
 
 test('Shop: categoría guarda y cierra; cancelar edición posterior conserva el registro',async({page})=>{
  await boot(page,'shop')
- await page.getByRole('button',{name:'Configuración Shop',exact:true}).click()
+ await page.getByRole('navigation',{name:'Secciones del Shop'}).getByRole('button',{name:'Productos',exact:true}).click()
+ await page.locator('summary').filter({hasText:'Categorías y subcategorías'}).click()
  await page.getByRole('button',{name:'Nueva categoría',exact:true}).click()
  const editor=page.getByRole('dialog',{name:'Categoría Shop',exact:true})
  await editor.getByLabel('Nombre de la categoría',{exact:true}).fill('Categoría estándar Shop')
- await editor.getByRole('button',{name:'Guardar categoría',exact:true}).click()
+ await editor.getByRole('button',{name:'Guardar y salir',exact:true}).click()
  await expect(editor).toHaveCount(0)
  await expect(page.getByRole('table',{name:/Categorías Shop/})).toContainText('Categoría estándar Shop')
  await page.getByRole('button',{name:'Nueva categoría',exact:true}).click()

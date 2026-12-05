@@ -34,6 +34,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:shop
+      - run: node scripts/shop-presentation.test.mjs
       - run: npm run test:demo
       - run: npm run test:reception-stabilization
       - run: npm run test:money
