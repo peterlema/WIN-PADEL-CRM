@@ -32,6 +32,7 @@ const messages: Record<string,string> = {
  CUSTOMER_REQUIRED:'Elegí un cliente existente o completá su nombre y teléfono.',CUSTOMER_OR_REQUEST_CONFLICT:'Ya existe ese teléfono o la solicitud se está procesando. Buscá el cliente y actualizá.',
  CUSTOMER_AMBIGUOUS:'Hay identificaciones distintas o un teléfono compartido. Seleccioná explícitamente la ficha correcta.',
  COURT_TAKEN:'La cancha está ocupada en ese horario. Actualizá la agenda.',ABONO_CONFLICT:'El horario coincide con otra reserva o abono en alguna fecha.',
+ ABONO_OCCURRENCE_EXISTS:'El abono ya tiene otra ocurrencia en esa jornada. Elegí otra fecha para conservar ambas ocurrencias y sus pagos.',
  COACH_OVERLAP:'El profesor ya tiene una clase en ese horario.',COACH_INVALID:'Elegí un profesor habilitado y entre 1 y 4 alumnos.',
  PRICE_MISSING:'No hay una tarifa vigente para esa duración. Indicá el precio acordado.',PRICE_REASON_REQUIRED:'Explicá el cambio de precio acordado.',
  CLASS_PRICE_MISSING:'Falta tarifa o porcentaje para esa fecha. Cargá una excepción con importes acordados y motivo.',
@@ -52,22 +53,30 @@ const messages: Record<string,string> = {
  ALLOCATION_EXCEEDS_PAYMENT:'El importe ya está aplicado a otra fecha. Actualizá y revisá el historial.',
  ALLOCATION_REVIEW_REQUIRED:'El cobro se aplicó a varias fechas. Revisá su distribución antes de corregir el importe.',
  OUTSIDE_HOURS:'La actividad queda fuera del horario configurado.',BOOKING_IN_PAST:'Sólo Administración puede cargar una actividad que ya terminó.',
+ WAITLIST_DUPLICATE:'Este cliente ya tiene una solicitud activa con los mismos días, horarios y cancha.',
  WAITLIST_INVALID:'Revisá días, franjas horarias, duración y estado de la solicitud.',PERIOD_INVALID:'El período no es válido.',
  NOTE_TOO_LONG:'La observación puede tener hasta 400 caracteres.',REASON_REQUIRED:'Indicá un motivo de al menos cinco caracteres.',
  PARTICIPANTS_REQUIRED:'Podés vincular hasta cuatro participantes.',CATEGORY_MOVED_TO_CALENDAR:'Creá y administrá reservas, abonos y clases desde Calendario.',
  EDIT_AT_ORIGIN:'Abrí la actividad original en Calendario para corregirla.',ACTION_INVALID:'Operación no disponible.'
 };
-export function calendarError(error: {message?:string;code?:string;details?:string;detail?:string}) {
+type SlotConflict = {source:string;id:string;kind:string;name:string;date:string;court:string;start:string;end:string};
+type CalendarFailure = {code:string;message:string;status:number;conflict?:SlotConflict};
+export function calendarError(error: {message?:string;code?:string;details?:string;detail?:string}): CalendarFailure {
  if(error.code==='23P01')return {code:'COURT_TAKEN',message:messages.COURT_TAKEN,status:409};
  const code=Object.keys(messages).find(key=>String(error.message||'').includes(key));
- if(code==='ABONO_CONFLICT'||code==='COURT_TAKEN'){
+ if(code==='ABONO_CONFLICT'||code==='COURT_TAKEN'||code==='ABONO_OCCURRENCE_EXISTS'){
   try{
    const d=JSON.parse(error.details||error.detail||'null');
    if(d&&/^\d{4}-\d{2}-\d{2}$/.test(d.date)&&/^C[1-4]$/.test(d.court)&&/^\d{2}:\d{2}$/.test(d.start)&&/^\d{2}:\d{2}$/.test(d.end)){
     const [y,m,day]=d.date.split('-');
     const name=typeof d.name==='string'?d.name.replace(/[\r\n\t]/g,' ').slice(0,120):'';
-    const kind=d.kind==='ABONO'?'Abono':d.kind==='CLASE'?'Clase':d.kind==='BLOQUEO'?'Bloqueo':'Reserva';
-    return {code,message:`${kind}${name?' de '+name:''}: ${day}/${m}/${y}, cancha ${d.court}, ${d.start}–${d.end}. El horario se superpone con esta actividad.`,status:409};
+    const kinds:Record<string,string>={ABONO:'Abono',CLASE:'Clase',BLOQUEO:'Bloqueo',EVENTO:'Evento',RESERVA:'Reserva'};
+    const kind=Object.hasOwn(kinds,d.kind)?d.kind:'RESERVA';
+    const conflict=['BOOKING','SERIES','FIXED_CLASS'].includes(d.source)&&typeof d.id==='string'&&/^[0-9a-f-]{36}$/i.test(d.id)
+     ? {source:d.source,id:d.id,kind,name,date:d.date,court:d.court,start:d.start,end:d.end}:undefined;
+    const affected=`${kinds[kind]}${name?' de '+name:''}: ${day}/${m}/${y}, cancha ${d.court}, ${d.start}–${d.end}.`;
+    const explanation=code==='ABONO_OCCURRENCE_EXISTS'?messages[code]:'El horario se superpone con esta actividad.';
+    return {code,message:`${affected} ${explanation}`,status:409,...(conflict?{conflict}:{})};
    }
   }catch{/* Keep the existing message for older servers or unknown error details. */}
  }

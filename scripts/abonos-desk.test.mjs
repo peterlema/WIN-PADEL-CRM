@@ -88,7 +88,10 @@ const replacement={...order,requestId:uuid(),customerId,date:future,customerName
 const saved=await call('calendar.create',replacement);await call('calendar.create',replacement)
 assert.ok(saved.id)
 detail=await call('calendar.abonoDesk.detail',{abonoId});assert.equal(detail.vacancies[0].free,false)
-await reject(()=>call('calendar.create',{...replacement,date:add(future,7),requestId:uuid()}),'ABONO_CONFLICT')
+await assert.rejects(()=>call('calendar.create',{...replacement,date:add(future,7),requestId:uuid()}),error=>{
+ const conflict=JSON.parse(error.detail||'null')
+ return /COURT_TAKEN|ABONO_CONFLICT/.test(error.message)&&conflict?.kind==='ABONO'&&conflict.date===add(future,7)
+})
 assert.equal((await counts()).series,before.series)
 assert.equal((await counts()).customers,before.customers)
 assert.equal((await counts()).cash,withPayment.cash)

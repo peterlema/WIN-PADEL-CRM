@@ -3,7 +3,7 @@ import ValidatedForm from './ValidatedForm.jsx'
 import Modal from './Modal.jsx'
 import {useEffect,useState} from 'react'
 import {callApi} from '../api.js'
-import {money,longDate,kindLabel,stateLabel,timestamp} from '../calendarUtils.js'
+import {addDays,currentPosition,kindLabel,longDate,minutes,monday,money,stateLabel,timestamp,today} from '../calendarUtils.js'
 const api=(a,p={})=>callApi('calendar.'+a,p)
 
 export function ClientPicker({value,onChange,required=false,label='Referente',disabled=false,existingOnly=false}){
@@ -22,14 +22,93 @@ export function Customers({write,busy,refresh}){
  </section>
 }
 
-export function Waitlist({write,busy,refresh,onCreateAbono,error:saveError=''}){
- const [data,setData]=useState({rows:[],opportunities:[]}),[form,setForm]=useState(null),[error,setError]=useState('')
- const days=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo']
- useEffect(()=>{let alive=true;api('waitlist').then(r=>alive&&setData(r)).catch(e=>alive&&setError(e.message));return()=>{alive=false}},[refresh])
- const empty={customerName:'',phone:'',weekdays:[],windows:[{from:'18:00',to:'23:00'}],duration:90,court:'',note:'',status:'PENDING'}
- const status={PENDING:'Pendiente',CONTACTED:'Contactado',OFFERED:'Ofrecido',ACCEPTED:'Aceptó',REJECTED:'Rechazó',WITHDRAWN:'Retirado',AGREED:'Abono acordado',CLOSED:'Cerrado'}
- return <section className="tarjeta wide"><div className="m05-heading"><h2>Lista de espera de abonos</h2><button onClick={()=>setForm(empty)}>Agregar interesado</button></div>{error&&<p className="error">{error}</p>}<p>Las coincidencias son oportunidades para contactar. El sistema no asigna una cancha automáticamente.</p>{data.opportunities.map(o=><article className="m05-opportunity" key={o.id}><strong>{o.name}</strong><p>{o.phone} · {days[o.weekday-1]} · {o.start.slice(0,5)} · {o.court} · Disponible desde {o.available_from}</p><button className="secundario" onClick={()=>{const w=data.rows.find(w=>w.id===o.waitlist_id);onCreateAbono({...w,date:o.available_from,court:o.court,start:o.start.slice(0,5)})}}>Preparar nuevo abono</button></article>)}<div className="m05-client-list">{data.rows.filter(w=>!w.slot_weekday).map(w=><button key={w.id} className="secundario" onClick={()=>setForm({id:w.id,customerId:w.customer_id,customerName:w.name,phone:w.phone,weekdays:w.weekdays,windows:w.windows,duration:w.duration_min,court:w.court||'',note:w.note,status:w.status,abonoId:w.abono_id})}><strong>{w.name} · {status[w.status]}</strong><span>{w.weekdays.map(d=>days[d-1]).join(', ')} · {w.windows.map(t=>t.from+'–'+t.to).join(', ')} · {w.duration_min} min · {w.court||'Cualquier cancha'}</span><small>{timestamp(w.created_at)}</small></button>)}</div>{!data.rows.filter(w=>!w.slot_weekday).length&&<p>No hay solicitudes generales cargadas. Las solicitudes por turno se consultan en Sólo abonos.</p>}
- {form&&<Modal titulo="Disponibilidad del interesado" onCerrar={()=>!busy&&setForm(null)} footer={<><button type="button" className="secundario" disabled={busy} onClick={()=>setForm(null)}>Cancelar</button><button type="submit" form="waitlist-form" disabled={busy}>Guardar solicitud</button></>}><ValidatedForm id="waitlist-form" error={saveError||error} onSubmit={e=>{e.preventDefault();write('waitlist.save',form,()=>setForm(null))}}><fieldset disabled={busy}><ClientPicker required value={form} onChange={setForm}/><fieldset><legend>Días disponibles</legend><div className="m05-days">{days.map((d,i)=><label key={d}><input type="checkbox" checked={form.weekdays.includes(i+1)} onChange={e=>setForm({...form,weekdays:e.target.checked?[...form.weekdays,i+1]:form.weekdays.filter(v=>v!==i+1)})}/>{d}</label>)}</div></fieldset>{form.windows.map((w,i)=><div className="m05-form-grid" key={i}><TimePicker label="Desde" value={w.from} required onChange={time=>setForm({...form,windows:form.windows.map((v,j)=>j===i?{...v,from:time}:v)})}/><TimePicker label="Hasta" value={w.to} required allowAfterMidnight onChange={time=>setForm({...form,windows:form.windows.map((v,j)=>j===i?{...v,to:time}:v)})}/>{i>0&&<button type="button" className="secundario" onClick={()=>setForm({...form,windows:form.windows.filter((_,j)=>j!==i)})}>Quitar franja</button>}</div>)}<button type="button" className="secundario" disabled={form.windows.length>=14} onClick={()=>setForm({...form,windows:[...form.windows,{from:'08:00',to:'12:00'}]})}>Agregar franja horaria</button><div className="m05-form-grid"><DurationPicker label="Duración deseada" value={form.duration} onChange={duration=>setForm({...form,duration})}/><CourtPicker label="Cancha preferida" optional value={form.court} onChange={court=>setForm({...form,court})}/><label>Seguimiento<select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}>{Object.entries(status).filter(([s])=>s!=='AGREED'||form.abonoId).map(([s,l])=><option key={s} value={s}>{l}</option>)}</select></label></div><label>Observaciones<textarea maxLength={400} value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></label></fieldset></ValidatedForm></Modal>}
- </section>
+const waitlistDays=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo']
+const waitlistStatus={PENDING:'Pendiente',CONTACTED:'Contactado',OFFERED:'Ofrecido',ACCEPTED:'Aceptó',REJECTED:'Rechazó',WITHDRAWN:'Retirado',AGREED:'Abono acordado',CLOSED:'Cerrado'}
+function waitlistForm(w){
+ return {id:w.id,customerId:w.customer_id,customerName:w.name,phone:w.phone,weekdays:w.weekdays,
+  windows:w.windows,duration:w.duration_min,court:w.court||'',note:w.note,status:w.status,abonoId:w.abono_id}
+}
+function firstOpportunityDate(o){
+ const from=o.available_from>today()?o.available_from:today()
+ const candidate=addDays(monday(from),o.weekday-1)
+ return candidate<from||(currentPosition(candidate)??-1)>=minutes(o.start)?addDays(candidate,7):candidate
 }
 
+export function Waitlist({write,busy,refresh,error:saveError=''}){
+ const [data,setData]=useState({rows:[],opportunities:[]}),[form,setForm]=useState(null),[conversion,setConversion]=useState(null),[error,setError]=useState('')
+ useEffect(()=>{
+  let alive=true
+  api('abonoDesk.interest.general').then(r=>{if(alive){setData(r);setError('')}}).catch(e=>{if(alive)setError(e.message)})
+  return()=>{alive=false}
+ },[refresh])
+ const rows=data.rows.filter(w=>!w.slot_weekday)
+ const byId=new Map(rows.map(w=>[w.id,w]))
+ const empty={customerName:'',phone:'',weekdays:[],windows:[{from:'18:00',to:'23:00'}],duration:90,court:'',note:'',status:'PENDING'}
+ return <section className="tarjeta wide">
+  <div className="m05-heading"><h2>Lista de espera de abonos</h2><button disabled={busy} onClick={()=>setForm(empty)}>Agregar interesado</button></div>
+  {error&&<p className="error" role="alert">{error}</p>}
+  <p>Registrá la aceptación del interesado antes de confirmar una reserva o un abono.</p>
+  {data.opportunities.map(o=>{
+   const interest=byId.get(o.waitlist_id)
+   if(!interest)return null
+   const firstDate=firstOpportunityDate(o)
+   const active=conversion?.id===o.id
+   const correctDate=active&&conversion.date>=firstDate&&addDays(monday(conversion.date),o.weekday-1)===conversion.date
+   return <article className="m05-opportunity" key={o.id}>
+    <strong>{o.name} · {waitlistStatus[interest.status]}</strong>
+    <p>{o.phone} · {waitlistDays[o.weekday-1]} · {o.start.slice(0,5)} · {o.court} · {o.duration} min</p>
+    {interest.status==='ACCEPTED'?<>
+     {!active&&<button className="secundario" disabled={busy} onClick={()=>setConversion({id:o.id,date:firstDate,kind:'RESERVA'})}>Convertir oportunidad</button>}
+     {active&&<ValidatedForm error={saveError} onSubmit={e=>{
+      e.preventDefault()
+      if(correctDate)write('abonoDesk.interest.convert',{id:interest.id,opportunityId:o.id,date:conversion.date,kind:conversion.kind},()=>setConversion(null))
+     }}>
+      <fieldset disabled={busy}>
+       <div className="m05-form-grid">
+        <label>Fecha confirmada<input type="date" min={firstDate} required value={conversion.date} onChange={e=>setConversion({...conversion,date:e.target.value})}/></label>
+        <label>Crear<select value={conversion.kind} onChange={e=>setConversion({...conversion,kind:e.target.value})}><option value="RESERVA">Reserva regular</option><option value="ABONO">Abono fijo</option></select></label>
+       </div>
+       {conversion.date&&!correctDate&&<p role="alert">Elegí un {waitlistDays[o.weekday-1].toLowerCase()} desde el {longDate(firstDate)}.</p>}
+       <div className="m05-toolbar"><button disabled={!correctDate}>Confirmar {conversion.kind==='ABONO'?'abono':'reserva'}</button><button type="button" className="secundario" onClick={()=>setConversion(null)}>Cancelar</button></div>
+      </fieldset>
+     </ValidatedForm>}
+    </>:<button className="secundario" disabled={busy} onClick={()=>write('waitlist.save',{...waitlistForm(interest),status:'ACCEPTED'})}>Registrar aceptación</button>}
+   </article>
+  })}
+  <div className="m05-client-list">
+   {rows.map(w=><button key={w.id} className="secundario" disabled={busy||Boolean(w.converted_booking_id)} onClick={()=>setForm(waitlistForm(w))}>
+    <strong>{w.name} · {w.converted_booking_id&&w.status==='CLOSED'?'Reserva confirmada':waitlistStatus[w.status]}</strong>
+    <span>{w.weekdays.map(d=>waitlistDays[d-1]).join(', ')} · {w.windows.map(t=>t.from+'–'+t.to).join(', ')} · {w.duration_min} min · {w.court||'Cualquier cancha'}</span>
+    <small>{timestamp(w.converted_at||w.created_at)}</small>
+   </button>)}
+  </div>
+  {!rows.length&&<p>No hay solicitudes generales cargadas. Las solicitudes por turno se consultan en Sólo abonos.</p>}
+  {form&&<Modal titulo="Disponibilidad del interesado" onCerrar={()=>!busy&&setForm(null)} footer={<>
+   <button type="button" className="secundario" disabled={busy} onClick={()=>setForm(null)}>Cancelar</button>
+   <button type="submit" form="waitlist-form" disabled={busy}>Guardar solicitud</button>
+  </>}>
+   <ValidatedForm id="waitlist-form" error={saveError||error} onSubmit={e=>{e.preventDefault();write('waitlist.save',form,()=>setForm(null))}}>
+    <fieldset disabled={busy}>
+     <ClientPicker required value={form} onChange={setForm}/>
+     <fieldset><legend>Días disponibles</legend><div className="m05-days">
+      {waitlistDays.map((day,i)=><label key={day}><input type="checkbox" checked={form.weekdays.includes(i+1)} onChange={e=>setForm({...form,weekdays:e.target.checked?[...form.weekdays,i+1]:form.weekdays.filter(v=>v!==i+1)})}/>{day}</label>)}
+     </div></fieldset>
+     {form.windows.map((w,i)=><div className="m05-form-grid" key={i}>
+      <TimePicker label="Desde" value={w.from} required onChange={time=>setForm({...form,windows:form.windows.map((v,j)=>j===i?{...v,from:time}:v)})}/>
+      <TimePicker label="Hasta" value={w.to} required allowAfterMidnight onChange={time=>setForm({...form,windows:form.windows.map((v,j)=>j===i?{...v,to:time}:v)})}/>
+      {i>0&&<button type="button" className="secundario" onClick={()=>setForm({...form,windows:form.windows.filter((_,j)=>j!==i)})}>Quitar franja</button>}
+     </div>)}
+     <button type="button" className="secundario" disabled={form.windows.length>=14} onClick={()=>setForm({...form,windows:[...form.windows,{from:'08:00',to:'12:00'}]})}>Agregar franja horaria</button>
+     <div className="m05-form-grid">
+      <DurationPicker label="Duración deseada" value={form.duration} onChange={duration=>setForm({...form,duration})}/>
+      <CourtPicker label="Cancha preferida" optional value={form.court} onChange={court=>setForm({...form,court})}/>
+      <label>Seguimiento<select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}>
+       {Object.entries(waitlistStatus).filter(([status])=>status!=='AGREED'||form.abonoId).map(([status,label])=><option key={status} value={status}>{label}</option>)}
+      </select></label>
+     </div>
+     <label>Observaciones<textarea maxLength={400} value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></label>
+    </fieldset>
+   </ValidatedForm>
+  </Modal>}
+ </section>
+}

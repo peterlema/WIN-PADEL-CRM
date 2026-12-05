@@ -4,7 +4,8 @@ import Modal from './Modal.jsx'
 import {CourtPicker,TimePicker,EndTime} from './ActivityControls.jsx'
 import {longDate,label,minutes,addDays} from '../calendarUtils.js'
 import {activityEnd} from '../activityTime.js'
-import {canMoveBooking,destinationAt,validateMove,sameSlot,movePayload} from '../calendarMove.js'
+import {canMoveBooking,destinationAt,validateMove,sameSlot,movePayload,visibleMoveConflict} from '../calendarMove.js'
+import ReservationConflict,{reservationConflictFromActivity} from './ReservationConflict.jsx'
 import './calendar-move.css'
 
 export function useGridMove({rows,settings,now,disabled,onMove,onReject}){
@@ -59,7 +60,7 @@ export function useGridMove({rows,settings,now,disabled,onMove,onReject}){
    const row=active.current.row,candidate=locate(e.clientX,e.clientY)
    suppressUntil.current=Date.now()+500;clear()
    if(!candidate)return
-   if(candidate.error){onReject(candidate.error);return}
+   if(candidate.error){onReject(candidate.error,reservationConflictFromActivity(visibleMoveConflict(row,candidate.target,rows,candidate.error)));return}
    if(!sameSlot(row,candidate.target))onMove(row,candidate.target)
   },
   onPointerCancel:()=>{if(active.current)suppressUntil.current=Date.now()+500;clear()},
@@ -83,15 +84,16 @@ export function MovePreview({drag,date,court,first}){
  </div>
 }
 
-export function MoveActivityDialog({booking,initialTarget,rows,settings,now,busy,error,uncertain,onClose,onConfirm}){
+export function MoveActivityDialog({booking,initialTarget,rows,settings,now,busy,error,uncertain,conflict,onTargetChange,onClose,onConfirm}){
  const [target,setTarget]=useState(initialTarget),request=useRef(crypto.randomUUID())
  const problem=validateMove(booking,target,rows,settings,now),unchanged=sameSlot(booking,target)
- function change(patch){setTarget(t=>{const next={...t,...patch};delete next.minute;return next});request.current=crypto.randomUUID()}
+ const overlap=conflict||reservationConflictFromActivity(visibleMoveConflict(booking,target,rows,problem))
+ function change(patch){setTarget(t=>{const next={...t,...patch};delete next.minute;return next});request.current=crypto.randomUUID();onTargetChange?.()}
  const format=b=>{const startDate=b.date?(minutes(b.start)>=1440?addDays(b.date,1):b.date):null,end=activityEnd(b.date,b.start,booking.duration);return (startDate?longDate(startDate):'Sin fecha')+' · '+b.court+' · '+b.start+'–'+(end?.time||'—')+(end&&end.date!==startDate?' · termina '+longDate(end.date):'')}
  return <Modal titulo="Mover actividad" onCerrar={onClose} footer={<><button type="button" className="secundario" disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" form="calendar-move-form" disabled={busy||Boolean(problem)||unchanged}>{busy?'Guardando…':'Confirmar movimiento'}</button></>}>
   <form id="calendar-move-form" onSubmit={e=>{e.preventDefault();if(!busy&&!problem&&!unchanged)onConfirm(movePayload(booking,target,request.current))}}>
    <h3>{booking.name}</h3>
-   {error&&<CalendarReveal watch={error} className="error" role="alert">{error}</CalendarReveal>}{uncertain}
+   {error&&<CalendarReveal watch={error} className="error" role="alert">{error}</CalendarReveal>}{overlap&&<ReservationConflict key={overlap.id+overlap.date+overlap.start} conflict={overlap} disabled={busy}/>}{uncertain}
    <dl className="m05-move-comparison"><dt>Antes</dt><dd>{format(booking)}</dd><dt>Después</dt><dd>{format(target)}</dd></dl>
    <fieldset disabled={busy} className="m05-move-fields"><label>Fecha<input type="date" required value={target.date} onChange={e=>change({date:e.target.value})}/></label><CourtPicker value={target.court} onChange={court=>change({court})}/><TimePicker label="Nuevo inicio" value={target.start} required onChange={start=>change({start})}/><EndTime date={target.date} start={target.start} duration={booking.duration}/></fieldset>
    {booking.kind==='ABONO'&&<p className="m05-warning">Sólo esta fecha del abono. La cancha y el horario de las otras semanas se conservan. Podés cambiar el día de esta fecha sin modificar la serie semanal.</p>}
