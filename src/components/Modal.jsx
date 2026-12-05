@@ -12,7 +12,12 @@ export default function Modal({ titulo, onCerrar, children, footer, busy = false
   }, [])
   return (
     <dialog ref={ref} className="modal" aria-label={titulo} aria-busy={busy}
-      onCancel={e => { e.preventDefault(); close() }}
+      onCancel={e => {
+        if (e.target !== e.currentTarget) return
+        e.preventDefault()
+        e.stopPropagation()
+        close()
+      }}
       onMouseDown={e => { if (e.target === ref.current) close() }}>
       <div className="modal-caja">
         <div className="modal-cabeza">
