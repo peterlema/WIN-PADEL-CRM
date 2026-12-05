@@ -10,12 +10,15 @@ import {calendarError} from '../supabase/functions/win-api/calendar.ts'
 process.on('uncaughtException',e=>{console.error(e.message,e.code,e.detail||'',e.where||'');process.exit(1)})
 const source=p=>readFileSync(new URL('../supabase/'+p,import.meta.url),'utf8')
 assert.equal(source('operations/abono-conflicts.sql'),source('migrations/20261205161450_win_abono_effective_conflicts.sql'))
+const review='operations/reservation-conflict-review.sql'
+assert.equal(source(review),source('migrations/20261205163121_win_reservation_conflict_review.sql'))
 let db
 if(process.env.ABONO_TEST_DATABASE_URL){
  const {Client}=await import('pg'),client=new Client({connectionString:process.env.ABONO_TEST_DATABASE_URL})
  await client.connect();db={query:(...a)=>client.query(...a),exec:s=>client.query(s),close:()=>client.end()}
 }else db=new PGlite({extensions:{btree_gist,pgcrypto}})
-await initializeDemo(db,p=>p==='operations/abono-conflicts.sql'?'select 1;':source(p))
+const testedLayers=['operations/abono-conflicts.sql',review,'operations/abono-series-change.sql','operations/abono-waitlist-conversion.sql']
+await initializeDemo(db,p=>testedLayers.includes(p)?'select 1;':source(p))
 const uuid=()=>crypto.randomUUID(), token='b'.repeat(64)
 const sql=async(s,p=[])=>(await db.query(s,p)).rows[0]?.v
 const call=async(action,p)=>{
@@ -48,6 +51,7 @@ const conflict=async(fn,date,court,start)=>{
   assert.equal(d.date,date);assert.equal(d.court,court);assert.equal(d.start,start);assert.ok(d.name)
   const formatted=calendarError(e)
   assert.equal(formatted.status,409);assert.ok(formatted.message.includes(court));assert.ok(formatted.message.includes(date.split('-').reverse().join('/')));assert.ok(formatted.message.includes(start))
+  assert.deepEqual(formatted.conflict,{...d,name:d.name.replace(/[\r\n\t]/g,' ').slice(0,120)})
   assert.deepEqual(calendarError({message:e.message,details:e.detail}),formatted)
   return true
  })
@@ -91,6 +95,32 @@ console.log('PASS intervalo finito sin ocurrencias semanales efectivas no bloque
 await db.query("insert into public.win_fixed_classes(id,starts_on,template,created_by) select $1,'2027-05-07',jsonb_build_object('court','C3','start','09:00','duration',60,'name','Clase de prueba','teacherId',(select id from public.win_coaches limit 1)),id from win_auth.login_accounts where username='demo-reception'",[uuid()])
 await conflict(()=>create({court:'C3',date:'2027-04-30',start:'09:00',duration:60}),'2027-05-07','C3','09:00')
 console.log('PASS conflicto con clase fija identificada por fecha/cancha/horario sin modificar Academia')
+const classDate='2027-07-02'
+const classSeries=uuid()
+await db.query(`insert into public.win_fixed_classes(id,starts_on,ends_on,template,created_by)
+ select $1,$2::date,$2::date,jsonb_build_object('court','C3','start','10:30','duration',60,'name','Clase cancelada de prueba'),id
+ from win_auth.login_accounts where username='demo-reception'`,[classSeries,classDate])
+await db.query(`insert into public.win_court_bookings(request_id,court,business_date,start_time,duration_min,starts_at,ends_at,
+ kind,holder,status,created_by,cancelled_by,cancelled_at,cancel_reason,lesson)
+ select $1,'C3',$2::date,'10:30',60,public.win_courts_starts_at_($2::date,'10:30'),public.win_courts_starts_at_($2::date,'11:30'),
+ 'CLASE','Clase cancelada de prueba','CANCELLED',id,id,now(),'Prueba',
+ jsonb_build_object('fixedSeriesId',$3::uuid,'fixedSeriesDate',$2::date)
+ from win_auth.login_accounts where username='demo-reception'`,[uuid(),classDate,classSeries])
+const finiteAbono=()=>db.query(`insert into public.win_court_abonos(request_id,court,weekday,start_time,duration_min,customer_name,customer_whatsapp,expected_method,starts_on,ends_on,created_by)
+ select $1,'C3',5,'10:30',60,'Serie luego de cancelar clase','1155509887','TRANSFER',$2::date,$2::date,id from win_auth.login_accounts where username='demo-reception'`,[uuid(),classDate])
+await assert.rejects(finiteAbono,/COURT_TAKEN/)
+const weekly=await create({court:'C2',date:'2027-07-09',start:'20:00',duration:60})
+const moveToNext={requestId:uuid(),id:weekly.id,revision:weekly.revision,date:'2027-07-16',court:weekly.court,start:weekly.start,scope:'occurrence',from:{date:weekly.date,court:weekly.court,start:weekly.start}}
+await assert.rejects(()=>call('move',moveToNext),e=>e.message.includes('ABONO_CONFLICT')&&!e.detail)
+await db.exec(source(review))
+await finiteAbono()
+await conflict(()=>call('move',moveToNext),'2027-07-16','C2','20:00')
+await assert.rejects(()=>call('move',{...moveToNext,court:'C1'}),e=>{
+ const failure=calendarError({message:e.message,details:e.detail})
+ return failure.code==='ABONO_OCCURRENCE_EXISTS'&&failure.conflict?.court==='C2'
+})
+assert.equal(await sql("select to_char(start_time,'HH24:MI') v from public.win_court_bookings where id=$1",[weekly.id]),'20:00')
+console.log('PASS clase cancelada libera el abono finito; mover contra la propia semana siguiente identifica el conflicto')
 const retry={requestId:uuid(),kind:'RESERVA',date:'2027-06-04',court:'C4',start:'13:00',duration:60,customerName:'Titular reintento',phone:'1155508999',pricePolicy:'STANDARD'}
 const saved=await call('abono.create',retry)
 assert.deepEqual(await call('abono.create',retry),saved)

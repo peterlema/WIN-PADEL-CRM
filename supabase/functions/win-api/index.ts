@@ -67,7 +67,7 @@ Deno.serve(async req=>{
     }
     if(action==="calendar.move") {
       const {data:result,error}=await db.rpc("win_calendar_move",{p_token:token,p:data});
-      if(error){const failure=calendarError(error);return reply({error:failure.message,code:failure.code},failure.status,origin);}
+      if(error){const failure=calendarError(error);return reply({error:failure.message,code:failure.code,conflict:failure.conflict},failure.status,origin);}
       return reply(result,200,origin);
     }
     if(action.startsWith("bar.employee.")) {
@@ -96,12 +96,12 @@ Deno.serve(async req=>{
     }
     if(action.startsWith("calendar.abonoDesk.")) {
       const {data:result,error}=await db.rpc("win_abono_desk_api",{p_token:token,p_action:action.slice(19),p:data});
-      if(error){const failure=calendarError(error);return reply({error:failure.message,code:failure.code},failure.status,origin);}
+      if(error){const failure=calendarError(error);return reply({error:failure.message,code:failure.code,conflict:failure.conflict},failure.status,origin);}
       return reply(result,200,origin);
     }
     if(action.startsWith("calendar.")) {
       const {data:result,error}=await db.rpc("win_calendar_api",{p_token:token,p_action:action.slice(9),p:data});
-      if(error){const failure=calendarError(error);return reply({error:failure.message,code:failure.code},failure.status,origin);}
+      if(error){const failure=calendarError(error);return reply({error:failure.message,code:failure.code,conflict:failure.conflict},failure.status,origin);}
       return reply(result,200,origin);
     }
     if(action.startsWith("ops.")) {
