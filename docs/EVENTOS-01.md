@@ -33,14 +33,16 @@ Las próximas fechas son virtuales, limitadas al período consultado. Se materia
 - `supabase/operations/events.sql`: tablas propias; guardas adicionales en reservas, abonos, clases fijas y recursos; envoltorio de `win_calendar_rows`; habilita devengo EVENTO sin caja abierta, sin cobro ficticio.
 - `supabase/operations/reports.sql`: clasifica `EVENT_REGISTRATION` como EVENTO; no agrega otra fuente de dinero.
 
-El canal de tareas de Dirección técnica no respondió en este entorno. No se enviaron mensajes ni se realizó publicación. El PR borrador, si está disponible, es para revisar estos puntos antes de integrar.
+El canal de tareas de Dirección técnica no respondió en este entorno. No se enviaron mensajes ni se realizó publicación. El PR borrador #45 permite revisar estos puntos antes de integrar: https://github.com/peterlema/WIN-PADEL-CRM/pull/45 .
 
 ## Validación y límites
 
 - `node scripts/events.test.mjs`: PostgreSQL real en memoria (PGlite), recurrencia virtual, multicancha, conflictos bidireccionales con reservas/abonos/clases fijas, cupo, idempotencia, revisiones, efectivo/transferencia, devoluciones, neto, Administración, edición individual, pausa/reactivación/finalización, congelado histórico, permisos y reaplicación SQL.
 - `node scripts/demo-database.test.mjs`: regresión de la base compartida de demostración.
 - Compilación Vite.
-- Suite Chrome y WebKit preparada; ejecución local bloqueada por `listen EPERM 127.0.0.1:5188`. No se declara aprobada. Workflow específico preparado para ejecutarla en CI.
+- Suite Chrome y Safari/WebKit aprobada en GitHub Actions sobre el commit `00488b67ddde71b2a6fabd8736318044e3f6c85d`: crear serie, inscribir, cobrar mixto y cancelar sólo una edición. La ejecución local estuvo bloqueada por `listen EPERM 127.0.0.1:5188`; se verificó en CI: https://github.com/peterlema/WIN-PADEL-CRM/actions/runs/47543029215 .
+- Regresión local de reconocimiento de pagos anteriores aprobada (`node scripts/prior-payment.test.mjs`).
+- CI general de modo manual falla al comparar `operations/manual-mode.sql` con la migración histórica `20261126205645_win_manual_mode.sql` (byte 2819, línea 33). Ambos archivos están intactos respecto de la base; ese pendiente no se modifica en Eventos.
 - Horarios de eventos limitados a la misma fecha civil, desde las 06:00 hasta las 24:00; no hay eventos de madrugada ni que atraviesen medianoche en este MVP.
 - La validación de series es conservadora frente a excepciones de abonos/clases fijas; puede rechazar una nueva recurrencia aunque una fecha aislada esté liberada. Debe revisarse antes de ampliar casos operativos de madrugada o calendarios con excepciones complejas.
 - Profesores: identificación múltiple y remuneración total acordada. No se distribuye automáticamente el honorario entre profesores ni se agrega control de disponibilidad del profesor entre eventos y Academia.
