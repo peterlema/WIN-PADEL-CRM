@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test'
+import {formatMoney} from '../../src/money.js'
 test('Recepción corrige una clase anterior desde Rendición, descarta con X y conserva el cobro',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message))
  await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:5188'?r.continue():r.abort())
@@ -43,8 +44,14 @@ test('Recepción corrige una clase anterior desde Rendición, descarta con X y c
  await edit.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
  await expect(edit).toHaveCount(0)
  await expect(history.getByRole('cell',{name:'1',exact:true})).toBeVisible()
+ await expect(history.getByLabel('Mes del historial',{exact:true})).toHaveValue(fixture.date.slice(0,7))
+ await expect(history.getByText(/Saldo a favor del profesor/)).toBeVisible()
+ const payments=history.getByRole('table',{name:'Cobros vinculados a las jornadas del mes'})
+ await expect(payments.getByRole('cell',{name:formatMoney(fixture.due),exact:true})).toBeVisible()
+ await expect(payments.getByRole('row')).toHaveCount(2)
  await history.getByRole('button',{name:'Volver a la rendición',exact:true}).click()
  await expect(settlement.getByText('Saldo neto a favor',{exact:true})).toBeVisible()
+ await expect(settlement.getByRole('combobox',{name:'Profesor',exact:true})).toHaveValue(fixture.teacher.id)
  const result=await page.evaluate(async f=>{
   const {callApi}=await import('/src/api.js'),{demoDatabase}=await import('/src/demo/database.js')
   const db=await demoDatabase()
