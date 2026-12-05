@@ -18,6 +18,17 @@ Ya existían series semanales sin vencimiento, materialización por edición, pa
 - Mantiene e.date como jornada comercial de la edición. Los cobros conservan su momento y caja real; las proyecciones no afectan reportes.
 - El gestor exclusivo de Eventos muestra inicio, final y fecha del día siguiente en formulario, listado y detalle. Conserva guardado/cierre, descarte, revisión e idempotencia existentes.
 
+## Archivos afectados
+
+- Backend: `supabase/operations/events-overnight.sql` y su migración versionada.
+- Gestor exclusivo: `src/components/EventsDesk.jsx` y `src/eventSchedule.js`.
+- Demo: `src/demo/schema.js`, `src/demo/database.js`.
+- Pruebas: `scripts/events.test.mjs`, `scripts/events-overnight.test.mjs`, `scripts/browser/events-overnight.spec.js`, `playwright.events-overnight.config.js`, `.github/workflows/events-overnight.yml`.
+- Manifiestos: `package.json`, `package-lock.json` (candidata sin publicar).
+- Documentación: este informe, contrato del Calendario y mensaje para W Diseño.
+
+`src/pages/Calendario.jsx` y `src/components/CalendarGrid.jsx` son idénticos a main 3fe6efc; sólo se incorporaron los cambios publicados de esa base, sin modificaciones propias de EVT-02.
+
 ## Migración
 
 `20261205215733_win_events_overnight.sql`, idéntica a `supabase/operations/events-overnight.sql`. Define dos auxiliares de Eventos y actualiza validación, comprobación, guard de disponibilidad y proyección. No escribe filas operativas o financieras al instalarse. Puede repetirse sin cambiar datos. Demo incluye el parche después del módulo existente.

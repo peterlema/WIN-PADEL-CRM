@@ -81,8 +81,9 @@ edition=await ev('refund',{...base(),registrationId:edition.registrations[0].id,
 assert.equal(edition.paid,0)
 assert.equal(Number(await scalar("select sum(amount_signed) v from win_admin_ledger where business_unit='EVENTS'",[])),0)
 assert.equal((await rows(add(date,7),add(date,8))).length,4,'La cancelación puntual conserva próximas ediciones')
-const year=await ev('create',{date:'2026-12-31',weekly:false,data:{...data,courts:['C3'],duration:180}})
-assert.equal((await rows('2027-01-01')).find(r=>r.seriesId===year.id).end,'00:30')
+const yearEnd=String(Number(date.slice(0,4))+1)+'-12-31'
+const year=await ev('create',{date:yearEnd,weekly:false,data:{...data,courts:['C3'],duration:180}})
+assert.equal((await rows(add(yearEnd,1))).find(r=>r.seriesId===year.id).end,'00:30')
 const completedSeries=await ev('create',{date:add(date,14),weekly:false,data:{...data,courts:['C4']}})
 let completed=await ev('open',{seriesId:completedSeries.id,sourceDate:add(date,14)})
 completed=await ev('edition.update',{seriesId:completedSeries.id,sourceDate:add(date,14),revision:completed.revision,date:add(date,-8),data:{...data,courts:['C4']}})
