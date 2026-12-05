@@ -34,7 +34,7 @@ for(const upgrade of [true,false]){
  const mut=(a,p={})=>inv(a,{requestId:uuid(),...p})
  // Simulate the installed pre-ADM-00 view without changing demo sources.
  await initializeDemo(db,path=>{
-  if(upgrade&&path==='operations/events.sql')return ''
+  if(upgrade&&['operations/events.sql','operations/events-overnight.sql'].includes(path))return ''
   let s=source(path)
   if(upgrade&&path==='operations/manual-mode.sql'){
    s=s.replace('m.occurred_at,k.kind,','m.occurred_at,m.kind,').replaceAll('case k.kind','case m.kind').replaceAll('else k.kind','else m.kind')

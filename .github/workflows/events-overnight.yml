@@ -1,7 +1,10 @@
 name: EVT-02 Eventos a través de medianoche
 on:
   push:
-    branches: [feat/events-overnight]
+    branches: [feat/events-overnight, main]
+    paths: ['src/**', 'supabase/**', 'scripts/events*.mjs', 'scripts/browser/events*.js', 'playwright.events-overnight.config.js', '.github/workflows/events-overnight.yml']
+  pull_request:
+    paths: ['src/**', 'supabase/**', 'scripts/events*.mjs', 'scripts/browser/events*.js', 'playwright.events-overnight.config.js', '.github/workflows/events-overnight.yml']
 permissions:
   contents: read
 jobs:
@@ -46,10 +49,27 @@ jobs:
       - run: npm run build
       - run: cmp supabase/operations/events-overnight.sql supabase/migrations/*_win_events_overnight.sql
       - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
-      - run: npx playwright install --with-deps chrome
-      - run: npx playwright test --config=playwright.events-overnight.config.js --project=Chrome
+  browsers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, browser: chrome, project: Chrome}
+          - {os: macos-15, browser: webkit, project: Safari-WebKit}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npx playwright test --config=playwright.events-overnight.config.js --project=${{ matrix.project }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: events-overnight-browser
+          name: events-overnight-browser-${{ matrix.browser }}
           path: test-results/

@@ -41,4 +41,4 @@ El DTO permite cualquiera de los dos renderizados. La banda conserva el funciona
 
 ## Estado de coordinación
 
-Pedro identificó el chat **W Diseño**, dentro de WIN CRM. La herramienta de comunicación entre chats no respondió; se preparó `EVT-02-MENSAJE-W-DISENO.md` para trasladarlo manualmente. No se presupone una aprobación ni se modifica el archivo reservado. La visualización integrada del Calendario queda pendiente hasta que Diseño adopte el contrato y se pruebe el conjunto. Las pruebas del backend verifican los dos días y la disponibilidad; las pruebas de navegador de esta rama cubren únicamente el gestor de Eventos y su DTO, no afirman que el Calendario actual ya posicione bien las continuaciones.
+W Diseño implementó el adaptador en `767049f` sobre el mismo backend del PR #53. La candidata v0.26.9 prueba ambas superficies y conserva una única edición y jornada comercial.
