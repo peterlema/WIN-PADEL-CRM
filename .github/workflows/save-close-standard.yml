@@ -1,0 +1,42 @@
+name: Verificar guardado y cierre general
+on:
+  push:
+    branches: [fix/save-close-standard, main]
+    paths: ['src/**','scripts/browser/**','playwright.save-close.config.js','.github/workflows/save-close-standard.yml']
+  pull_request:
+    paths: ['src/**','scripts/browser/**','playwright.save-close.config.js','.github/workflows/save-close-standard.yml']
+permissions:
+  contents: read
+concurrency:
+  group: save-close-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browsers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            project: Chrome
+            browser: chrome
+          - os: macos-15
+            project: Safari-WebKit
+            browser: webkit
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npx playwright test --config=playwright.save-close.config.js --project=${{ matrix.project }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: save-close-${{ matrix.project }}
+          path: test-results/

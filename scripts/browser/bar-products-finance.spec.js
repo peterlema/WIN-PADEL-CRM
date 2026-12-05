@@ -27,7 +27,7 @@ async function createProduct(page,{name='Sandwich integral prueba',cost='2000,25
  await dialog.getByLabel('Nombre del producto',{exact:true}).fill(name)
  await dialog.getByRole('textbox',{name:'Precio de venta ($)',exact:true}).fill(price)
  await dialog.getByRole('textbox',{name:'Costo unitario ($)',exact:true}).fill(cost)
- await dialog.getByRole('button',{name:'Guardar producto',exact:true}).click()
+ await dialog.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
  await expect(dialog).toHaveCount(0)
 }
 async function createCategory(page,name,parent=''){
@@ -35,7 +35,7 @@ async function createCategory(page,name,parent=''){
  const dialog=page.getByRole('dialog',{name:'Nueva categoría del Bar'})
  await dialog.getByLabel('Nombre de la categoría',{exact:true}).fill(name)
  if(parent)await dialog.getByLabel('Categoría principal',{exact:true}).selectOption({label:parent})
- await dialog.getByRole('button',{name:'Guardar categoría',exact:true}).click()
+ await dialog.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
  await expect(dialog).toHaveCount(0)
 }
 test('Administración crea categoría/subcategoría y vende gastronomía sin stock; finanzas distinguen cobros y rentabilidad',async({page})=>{
@@ -111,7 +111,7 @@ test('Venta rápida respeta categorías llamadas Todas y conserva el historial a
  await table.getByRole('row',{name:/Reventa con historia/}).getByRole('button',{name:'Editar precio / producto',exact:true}).click()
  const editor=page.getByRole('dialog',{name:'Editar producto del Bar'})
  await editor.getByLabel('Controlar stock',{exact:true}).uncheck()
- await editor.getByRole('button',{name:'Guardar producto',exact:true}).click()
+ await editor.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
  await expect(editor).toHaveCount(0)
  const inventory=page.locator('.bar-inventory')
  await inventory.getByRole('button',{name:'Actualizar',exact:true}).click()

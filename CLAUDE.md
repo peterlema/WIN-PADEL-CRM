@@ -8,6 +8,7 @@
 - Prohibido versionar datos de clientes, PIN, credenciales, variables privadas ni archivos `.env`.
 - Commits claros y verificables. Interfaz en español rioplatense.
 - Tablas UI con ancho apropiado para contenido.
+- **Guardado y cierre:** aplicar `AGENTS.md` y `docs/GUARDADO-Y-CIERRE.md` en todos los módulos. El editor cierra tras éxito, conserva el borrador ante errores y descarta sólo cambios no guardados al cancelar. Respetar las mesas de operación continua y las recuperaciones financieras pendientes.
 
 ## Decisiones confirmadas (23/11/2026)
 
