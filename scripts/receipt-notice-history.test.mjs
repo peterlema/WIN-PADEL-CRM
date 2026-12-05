@@ -13,7 +13,8 @@ if(process.env.RECEPTION_HISTORY_DATABASE_URL){
  const {Client}=await import('pg'),client=new Client({connectionString:url.href});await client.connect()
  db={query:(...args)=>client.query(...args),exec:sql=>client.query(sql),close:()=>client.end()}
 }else db=new PGlite({extensions:{btree_gist,pgcrypto}})
-await initializeDemo(db,p=>p===patch?'select 1;':source(p))
+// This fixture applies the history migration manually. Events depends on it.
+await initializeDemo(db,p=>[patch,'operations/events.sql'].includes(p)?'':source(p))
 const admin='a'.repeat(64),rec='b'.repeat(64),bar='c'.repeat(64),uuid=()=>crypto.randomUUID()
 const sql=async(s,p=[])=>(await db.query(s,p)).rows[0]?.v
 async function call(action,p={},token=rec){const {name,params}=rpcFor(action,p,token),e=Object.entries(params);return sql('select public.'+name+'('+e.map(([k,v],i)=>k+' => $'+(i+1)+(v!==null&&typeof v==='object'?'::jsonb':'')).join(',')+') v',e.map(([,v])=>v!==null&&typeof v==='object'?JSON.stringify(v):v??null))}

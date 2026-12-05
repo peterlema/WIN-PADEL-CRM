@@ -1,0 +1,66 @@
+name: Eventos semanales
+on:
+  push:
+    branches: [feat/events-weekly, main]
+  pull_request:
+    paths:
+      - 'supabase/operations/events.sql'
+      - 'supabase/functions/win-api/events.ts'
+      - 'src/components/EventsDesk.jsx'
+      - 'src/components/events.css'
+      - 'scripts/events.test.mjs'
+      - 'scripts/browser/events.spec.js'
+      - 'playwright.events.config.js'
+      - '.github/workflows/events.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-events
+          POSTGRES_DB: events_test
+        ports: ['55453:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false pg@8.16.3
+      - run: node scripts/events.test.mjs
+        env:
+          EVENTS_TEST_DATABASE_URL: postgres://postgres:isolated-events@127.0.0.1:55453/events_test
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, browser: chrome, project: Chrome}
+          - {os: macos-15, browser: webkit, project: Safari-WebKit}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/events.test.mjs
+      - run: node scripts/demo-database.test.mjs
+      - run: npm run build
+      - run: cmp supabase/operations/events.sql supabase/migrations/*_win_events_integration.sql
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npx playwright test --config=playwright.events.config.js --project=${{ matrix.project }} --workers=1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: events-browser-${{ matrix.project }}
+          path: test-results/

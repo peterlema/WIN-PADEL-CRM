@@ -1,0 +1,24 @@
+name: Clase anterior y repetición semanal
+on:
+  pull_request:
+    paths: ['src/pages/Calendario.jsx', 'scripts/browser/academy-past-class.spec.js', '.github/workflows/academy-past-class.yml']
+  push:
+    branches: [fix/academy-past-class-repeat, main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/calendar-attendance-save.test.mjs
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install --with-deps chrome webkit
+      - run: npx playwright test --config=playwright.academy-past.config.js
