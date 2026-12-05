@@ -1,5 +1,7 @@
 # ADM-02 — Validación
 
+Registro de la primera etapa. Consultar [la segunda etapa](ADM-02-SEGUNDA-ETAPA.md) para los resultados de CI y el almacenamiento de revisiones.
+
 Fecha: 05/12/2026. Candidata `0.26.9-adm02.0`. Base pública verificada: v0.26.8, `3fe6efc`; API v41.
 
 ## Ejecutado

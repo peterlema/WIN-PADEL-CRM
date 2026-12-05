@@ -20,7 +20,7 @@ create table public.win_daily_control_events (
  previous_source_key text not null, source_key text not null,
  version bigint not null, request_id uuid unique
 );
-create index win_daily_control_events_day on public.win_daily_control_events(business_date,version);
+create unique index win_daily_control_events_day on public.win_daily_control_events(business_date,version);
 create table public.win_daily_control_requests (
  request_id uuid primary key, actor_id uuid not null references win_auth.login_accounts(id),
  payload jsonb not null, result jsonb not null, created_at timestamptz not null default clock_timestamp()
@@ -194,7 +194,8 @@ begin
   insert into public.win_daily_control_events(business_date,event_type,previous_status,status,actor_id,note,previous_source_key,source_key,version,request_id)
    values(dt,'REVIEW',prior.status,status_,actor,note_,prior.source_key,prior.source_key,prior.version+1,req) returning id into event_;
   packet=packet||jsonb_build_object('review',public.win_daily_control_review_(dt),'confirmed',true,'requestId',req,'eventId',event_);
-  insert into public.win_daily_control_requests(request_id,actor_id,payload,result) values(req,actor,p,packet);
+  insert into public.win_daily_control_requests(request_id,actor_id,payload,result) values(req,actor,p,
+   jsonb_build_object('confirmed',true,'requestId',req,'eventId',event_,'date',dt));
   return packet;
  end if;
  return packet||jsonb_build_object('review',public.win_daily_control_review_(dt));

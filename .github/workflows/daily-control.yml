@@ -2,6 +2,7 @@ name: ADM-02 Control Diario aislado
 on:
   push:
     branches: [feat/adm-02-daily-control]
+    paths: ['src/features/daily-control/**','supabase/operations/daily-control.sql','supabase/migrations/*_win_daily_control.sql','supabase/functions/win-daily-control/**','scripts/*daily-control*','scripts/fixtures/daily-control*','scripts/preview/daily-control.jsx','scripts/browser/daily-control.spec.js','*daily-control*.js','package*.json','.github/workflows/daily-control.yml']
   pull_request:
     paths: ['src/features/daily-control/**','supabase/operations/daily-control.sql','supabase/migrations/*_win_daily_control.sql','supabase/functions/win-daily-control/**','scripts/*daily-control*','scripts/fixtures/daily-control*','scripts/preview/daily-control.jsx','scripts/browser/daily-control.spec.js','*daily-control*.js','.github/workflows/daily-control.yml']
 permissions:
@@ -50,7 +51,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check supabase/functions/win-daily-control/index.ts
+      - run: deno check --node-modules-dir=none supabase/functions/win-daily-control/index.ts
       - run: npm run build
       - run: npx vite build --config vite.daily-control.config.js
       - uses: actions/upload-artifact@v4
@@ -72,7 +73,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1 pg@8.16.3
       - run: npx playwright install --with-deps chrome webkit
       - run: npm run test:daily-control-ui -- --project=${{ matrix.browser }}
       - uses: actions/upload-artifact@v4

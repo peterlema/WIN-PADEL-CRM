@@ -1,5 +1,7 @@
 # ADM-02 — Control Diario y Conciliación de Cajas
 
+Este documento registra la primera entrega. La persistencia y las condiciones actuales están en [ADM-02 — Segunda etapa](ADM-02-SEGUNDA-ETAPA.md).
+
 Fecha: 05/12/2026. Rama: `feat/adm-02-daily-control`.
 Base: `main` local/remoto conocido `3fe6efc`, v0.26.8. Candidata local: `0.26.9-adm02.0`.
 

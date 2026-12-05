@@ -103,6 +103,7 @@ async function openPersistent(page,query=''){
  return id
 }
 test.afterEach(async({page})=>{
+ if(test.info().status!==test.info().expectedStatus)console.log('ADM02_FAILURE_DOM',await page.locator('body').innerText())
  const id=new URL(page.url()).searchParams.get('testId')
  if(id)await page.request.post('/__adm02-test/close?id='+id)
 })
