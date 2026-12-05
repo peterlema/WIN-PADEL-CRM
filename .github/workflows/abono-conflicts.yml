@@ -1,0 +1,41 @@
+name: Verificar vigencia y conflictos de abonos
+on:
+  push:
+    branches: [fix/abonos-effective-conflicts]
+  pull_request:
+    paths:
+      - 'supabase/operations/abono-conflicts.sql'
+      - 'supabase/migrations/*_win_abono_effective_conflicts.sql'
+      - 'supabase/functions/win-api/calendar.ts'
+      - 'src/demo/**'
+      - 'scripts/abono-conflicts.test.mjs'
+      - '.github/workflows/abono-conflicts.yml'
+permissions:
+  contents: read
+jobs:
+  conflicts:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated
+          POSTGRES_DB: abonos_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:abono-conflicts
+      - run: npm install --no-save --package-lock=false pg@8.16.3
+      - run: npm run test:abono-conflicts
+        env:
+          ABONO_TEST_DATABASE_URL: postgresql://postgres:isolated@127.0.0.1:5432/abonos_test
+      - run: npm run test:demo
+      - run: npm run test:calendar-move
+      - run: npm run test:reception-stabilization
+      - run: npm run build
