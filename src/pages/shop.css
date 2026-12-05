@@ -11,5 +11,10 @@
 .shop-help{font-size:13px;color:#62687a}.shop-receipt,.shop-notice{padding:14px;border-radius:10px;background:#eef7f0;color:#19512e}.shop-notice{margin:0}
 .shop-form{display:grid;gap:16px}.shop-form fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.shop-form p{line-height:1.5;font-size:14px}.shop-form .shop-wide{grid-column:1/-1}
 .shop-form .shop-check{display:flex;align-items:center;gap:8px}.shop-check input{width:18px;height:18px}.shop-form input,.shop-form select,.shop-form textarea{width:100%;box-sizing:border-box}.shop-form .shop-check input{width:18px}
+.win-shop .admin-tabs{flex-wrap:wrap;gap:6px}.win-shop .admin-tabs button{padding:9px 12px;font-size:14px;min-height:40px}
+.win-shop .shop-filters summary{cursor:pointer;font-weight:600;padding:8px 0}.shop-filters .shop-filter{margin-top:10px}
+.shop-save-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}.shop-sale-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.shop-sale-summary div{min-width:0}.shop-sale-summary dt{font-size:13px;color:#62687a}.shop-sale-summary dd{margin:4px 0;overflow-wrap:anywhere}
+.shop-read-view{min-width:0}.shop-read-view .admin-stat strong{font-size:22px}.shop-read-view>details{margin:12px 0}.shop-read-view .shop-notice{line-height:1.5}
+@media(min-width:701px){.win-shop .shop-product{min-height:150px;padding:12px;gap:6px}}
 @media(max-width:950px){.shop-sale-layout{grid-template-columns:minmax(0,1fr) 310px}}
 @media(max-width:700px){.shop-sale-layout{grid-template-columns:1fr}.shop-cart{position:static}.shop-form fieldset{grid-template-columns:1fr}.shop-product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.shop-product{min-height:165px}.shop-toolbar>button{flex:1}.shop-filter>*{width:100%}}
