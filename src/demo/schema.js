@@ -57,6 +57,7 @@ export async function initializeDemo(db,source){
  await db.exec(await source('operations/receipt-sharing.sql'))
  await db.exec(await source('operations/mixed-agreed-total.sql'))
  await db.exec(await source('operations/calendar-attendance-save.sql'))
+ await db.exec(await source('operations/class-correction.sql'))
  await db.exec(await source('operations/shop.sql'))
  await db.exec(await source('operations/payment-adjustments.sql'))
  await db.exec(await source('migrations/20261204032047_win_reception_payment_history.sql'))

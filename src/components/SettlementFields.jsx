@@ -5,7 +5,7 @@ import {formatMoney,parseMoneyInput} from '../money.js'
 import {assignSettlement,settlementPreview,settlementDate as date} from '../settlementUtils.js'
 
 function Amount({label,value,onChange,...props}){return <label>{label}<MoneyInput value={value} onChange={e=>onChange(e.target.value)} placeholder="0" {...props}/></label>}
-export default function SettlementFields({form,balance,onChange,teacherName}){
+export default function SettlementFields({form,balance,onChange,teacherName,onClassesChanged}){
  const [history,setHistory]=useState(false)
  const loaded=balance?.teacherId===form.teacherId,preview=settlementPreview(loaded?balance:null,form)
  const credit=Number(balance?.credit||0),days=loaded?balance.days:[]
@@ -23,6 +23,6 @@ export default function SettlementFields({form,balance,onChange,teacherName}){
    {(credit>0||form.refundCash)&&<details className="settlement-extra"><summary>Devolver saldo a favor en efectivo</summary><p>Usá esta opción sólo si le entregás efectivo al profesor. Se registra separada de un cobro o una aplicación a jornadas.</p><Amount label="Devolución real en efectivo al profesor ($)" min={0} value={form.refundCash} onChange={v=>onChange('refundCash',v)}/></details>}
   </>}
   {parseMoneyInput(form.transfer,{empty:0})>0&&<details className="settlement-extra"><summary>Comprobantes de transferencia</summary><p>Compartí el comprobante en el grupo. Podés registrar su referencia; lo que falte queda como aviso pendiente.</p>{form.receipts.map((r,i)=><div className="ops-allocation" key={i}><label>Referencia del comprobante<input value={r.reference} maxLength={200} onChange={e=>onChange('receipts',form.receipts.map((x,j)=>j===i?{...x,reference:e.target.value}:x))}/></label><Amount label="Parte aplicada a este concepto ($)" min={0} value={r.amount} onChange={v=>onChange('receipts',form.receipts.map((x,j)=>j===i?{...x,amount:v}:x))}/><button type="button" className="win-rec-light" onClick={()=>onChange('receipts',form.receipts.filter((_,j)=>j!==i))}>Quitar</button></div>)}<button type="button" className="win-rec-light" onClick={()=>onChange('receipts',[...form.receipts,{reference:'',amount:''}])}>+ Comprobante</button></details>}
-  {history&&<TeacherClassHistory teacherId={form.teacherId} teacherName={teacherName} initialDate={form.date} onClose={()=>setHistory(false)}/>}
+  {history&&<TeacherClassHistory teacherId={form.teacherId} teacherName={teacherName} initialDate={form.date} onChanged={onClassesChanged} onClose={()=>setHistory(false)}/>}
  </section>
 }
