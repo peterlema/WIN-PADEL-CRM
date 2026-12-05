@@ -7,8 +7,9 @@ import {rpcFor} from './rpcRoute.js'
 import {shopFailure} from '../../supabase/functions/win-api/shopErrors.ts'
 import {calendarError} from '../../supabase/functions/win-api/calendar.ts'
 import {operationsError} from '../../supabase/functions/win-api/operations.ts'
+import {eventsError} from '../../supabase/functions/win-api/events.ts'
 
-const sources=import.meta.glob(["../../supabase/operations/class-correction.sql","../../supabase/operations/abono-conflicts.sql","../../supabase/operations/receipt-notices.sql","../../supabase/operations/receipt-notice-history.sql",
+const sources=import.meta.glob(["../../supabase/operations/events.sql","../../supabase/operations/class-correction.sql","../../supabase/operations/abono-conflicts.sql","../../supabase/operations/receipt-notices.sql","../../supabase/operations/receipt-notice-history.sql",
  "../../supabase/operations/abono-series-change.sql","../../supabase/operations/abono-waitlist-conversion.sql","../../supabase/operations/reservation-conflict-review.sql","../../supabase/operations/bar-products-finance.sql",
  "../../supabase/migrations/20261204163216_win_prior_payment_recognition.sql",
  "../../supabase/migrations/20261204032047_win_reception_payment_history.sql","../../supabase/migrations/20261204032052_win_reception_transfer_reconciliation.sql",
@@ -39,6 +40,7 @@ export async function demoCall(action,data={},token){
  const sql='select public.'+name+'('+entries.map(([k,v],i)=>k+' => $'+(i+1)+(v!==null&&typeof v==='object'?'::jsonb':'')).join(',')+') v'
  try{return (await db.query(sql,entries.map(([,v])=>v!==null&&typeof v==='object'?JSON.stringify(v):v??null))).rows[0].v}
  catch(e){
+  if(action.startsWith('events.')){const f=eventsError(e);throw Object.assign(new Error(f.message),{code:f.code,status:f.status})}
   if(action.startsWith('shop.')){const f=shopFailure(e);throw Object.assign(new Error(f.body.error),{code:f.body.code,status:f.status,outcome:f.body.outcome,category:f.body.category})}
   const calendar=calendarError(e),failure=calendar.code!=='CALENDAR_ERROR'?calendar:action.startsWith('ops.')?operationsError(e):null
   const code=calendar.code!=='CALENDAR_ERROR'?calendar.code:String(e.message).match(/\b[A-Z][A-Z_]{4,}\b/)?.[0]||e.code
