@@ -158,6 +158,16 @@ test('PostgreSQL: el servidor rechaza Recepción aunque el cliente simule ADMIN'
  await expect(page.getByRole('alert')).toContainText('no tiene permiso')
  await expect(page.getByRole('button',{name:'Registrar revisión'})).toHaveCount(0)
 })
+test('la demo nunca llama al endpoint persistente real',async({page})=>{
+ const external=[]
+ await page.route('**/*',route=>{
+  if(new URL(route.request().url()).origin==='http://127.0.0.1:5224')return route.continue()
+  external.push(route.request().url());return route.abort()
+ })
+ await page.goto('/adm02-preview.html?demoGuard#/demo/control')
+ await expect(page.getByRole('alert')).toContainText('La vista de prueba no se conecta al servidor de revisiones')
+ expect(external).toEqual([])
+})
 test('Recepción no accede; fechas cambiadas rápidamente no mezclan jornadas',async({page})=>{
  await open(page,'?reception')
  await expect(page.getByRole('alert')).toContainText('Administración')

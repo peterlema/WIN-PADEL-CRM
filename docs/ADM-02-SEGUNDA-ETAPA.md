@@ -1,6 +1,6 @@
 # ADM-02 — Persistencia de revisión administrativa
 
-Entrega del 05/12/2026. Candidata `0.26.10-adm02.1`. Rama `feat/adm-02-daily-control`.
+Entrega del 05/12/2026. Candidata `0.26.10-adm02.2`. Rama `feat/adm-02-daily-control`.
 
 ## Alcance
 
@@ -61,7 +61,7 @@ import PersistentDailyControl from '../features/daily-control/PersistentDailyCon
 <PersistentDailyControl user={user}/>
 ```
 
-No se agregó esta importación a `OperationalAdmin.jsx`. El componente anterior de sólo lectura sigue disponible. La nueva vista utiliza el endpoint exclusivo, no altera `callApi` ni el router compartido. La URL puede configurarse mediante `VITE_WIN_DAILY_CONTROL_API_URL`; su valor por defecto apunta a `win-daily-control` del proyecto actual. Ese endpoint todavía no está desplegado.
+No se agregó esta importación a `OperationalAdmin.jsx`. El componente anterior de sólo lectura sigue disponible. La nueva vista utiliza el endpoint exclusivo, no altera `callApi` ni el router compartido. La URL puede configurarse mediante `VITE_WIN_DAILY_CONTROL_API_URL`; su valor por defecto apunta a `win-daily-control` del proyecto actual. Ese endpoint todavía no está desplegado. El adaptador impide llamadas reales desde `#/demo`; el componente permite inyectar un repositorio aislado para integrar la demo después de coordinarlo.
 
 Orden propuesto para una liberación posterior y coordinada: revisar migración y contratos, aplicar en entorno de prueba, desplegar únicamente `win-daily-control` con validación PIN en el RPC y verificación JWT de gateway desactivada para esa función, integrar el componente desde Administración, verificar permisos y recién después coordinar una publicación. Ninguno de esos pasos productivos se ejecuta aquí.
 

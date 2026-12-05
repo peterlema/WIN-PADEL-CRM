@@ -1,6 +1,7 @@
 import React from 'react'
 import {createRoot} from 'react-dom/client'
 import DailyControl from '../../src/features/daily-control/DailyControl.jsx'
+import PersistentDailyControl from '../../src/features/daily-control/PersistentDailyControl.jsx'
 import {createMemoryReviewRepository} from '../../src/features/daily-control/reviewMemory.js'
 import {createDailyControlRepository} from '../../src/features/daily-control/reviewRepository.js'
 import {dailyControlFixture,fixtureApi,fixtureDate} from '../fixtures/daily-control.js'
@@ -34,4 +35,4 @@ if(persistent){
  })
 }
 const mutate=async()=>{if(persistent){await fetch('/__adm02-test/mutate?id='+testId);return}sources.report.recent[0].amount=9000;sources.report.totals.collected=14000;sources.report.categories[0].collected=9000}
-createRoot(document.getElementById('root')).render(<><div className="daily-control"><button type="button" onClick={mutate}>Simular modificación posterior</button>{persistent&&<p>Prueba PostgreSQL aislada · sin conexión a producción</p>}</div><DailyControl user={{role:params.has('reception')?'RECEPTION':'ADMIN'}} api={api} initialDate={initialDate} reviewRepository={params.has('readonly')?null:persistent?remote:reviews}/></>)
+createRoot(document.getElementById('root')).render(params.has('demoGuard')?<PersistentDailyControl user={{role:'ADMIN'}} initialDate={fixtureDate}/>:<><div className="daily-control"><button type="button" onClick={mutate}>Simular modificación posterior</button>{persistent&&<p>Prueba PostgreSQL aislada · sin conexión a producción</p>}</div><DailyControl user={{role:params.has('reception')?'RECEPTION':'ADMIN'}} api={api} initialDate={initialDate} reviewRepository={params.has('readonly')?null:persistent?remote:reviews}/></>)
