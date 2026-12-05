@@ -21,7 +21,7 @@ test('Cancha Abierta semanal: crear, inscribir, cobrar y cancelar sólo una edic
  await expect(dialog).not.toBeVisible()
  await page.getByRole('button',{name:'Eventos',exact:true}).click()
  await expect(dialog.getByRole('table')).toBeVisible()
- await expect(dialog.getByText('Cancha Abierta viernes',{exact:true}).first()).toBeVisible()
+ await expect(dialog.getByRole('table').getByText('Cancha Abierta viernes',{exact:true}).first()).toBeVisible()
  await dialog.getByRole('button',{name:'Ver edición',exact:true}).first().click()
  await dialog.getByRole('button',{name:'Inscribir participante'}).click()
  await dialog.getByLabel('Nombre completo').fill('Participante demo')
