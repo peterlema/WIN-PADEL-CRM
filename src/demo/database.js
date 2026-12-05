@@ -9,7 +9,7 @@ import {calendarError} from '../../supabase/functions/win-api/calendar.ts'
 import {operationsError} from '../../supabase/functions/win-api/operations.ts'
 import {eventsError} from '../../supabase/functions/win-api/events.ts'
 
-const sources=import.meta.glob(["../../supabase/operations/events.sql","../../supabase/operations/class-correction.sql","../../supabase/operations/abono-conflicts.sql","../../supabase/operations/receipt-notices.sql","../../supabase/operations/receipt-notice-history.sql",
+const sources=import.meta.glob(["../../supabase/operations/events-overnight.sql","../../supabase/operations/events.sql","../../supabase/operations/class-correction.sql","../../supabase/operations/abono-conflicts.sql","../../supabase/operations/receipt-notices.sql","../../supabase/operations/receipt-notice-history.sql",
  "../../supabase/operations/abono-series-change.sql","../../supabase/operations/abono-waitlist-conversion.sql","../../supabase/operations/reservation-conflict-review.sql","../../supabase/operations/bar-products-finance.sql",
  "../../supabase/migrations/20261204163216_win_prior_payment_recognition.sql",
  "../../supabase/migrations/20261204032047_win_reception_payment_history.sql","../../supabase/migrations/20261204032052_win_reception_transfer_reconciliation.sql",

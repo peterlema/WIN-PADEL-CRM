@@ -1,0 +1,55 @@
+name: EVT-02 Eventos a través de medianoche
+on:
+  push:
+    branches: [feat/events-overnight]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-events
+          POSTGRES_DB: events_overnight
+        ports: ['55453:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false pg@8.16.3
+      - run: node scripts/events-overnight.test.mjs
+        env:
+          EVENTS_TEST_DATABASE_URL: postgres://postgres:isolated-events@127.0.0.1:55453/events_overnight
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/events-overnight.test.mjs
+      - run: node scripts/events.test.mjs
+      - run: node scripts/calendar-move.test.mjs
+      - run: node scripts/reception-autonomy.test.mjs
+      - run: node scripts/abono-conflicts.test.mjs
+      - run: node scripts/payment-adjustments.test.mjs
+      - run: node scripts/daily-reconciliation.test.mjs
+      - run: npm run build
+      - run: cmp supabase/operations/events-overnight.sql supabase/migrations/*_win_events_overnight.sql
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install --with-deps chrome
+      - run: npx playwright test --config=playwright.events-overnight.config.js --project=Chrome
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: events-overnight-browser
+          path: test-results/

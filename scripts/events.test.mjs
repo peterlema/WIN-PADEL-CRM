@@ -5,6 +5,7 @@ import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist'
 import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto'
 import {initializeDemo} from '../src/demo/schema.js'
 
+process.on('uncaughtException',e=>{console.error('EVENT_TEST_FAILURE',e.message,e.code,e.where||'');process.exit(1)})
 const migration=new URL('../supabase/migrations/20261205194918_win_events_integration.sql',import.meta.url)
 const native=process.env.EVENTS_TEST_DATABASE_URL
 let db
@@ -16,7 +17,7 @@ if(native){
  db={query:(sql,params)=>client.query(sql,params),exec:sql=>client.query(sql),close:()=>client.end()}
 }else db=new PGlite({extensions:{btree_gist,pgcrypto}})
 const one=async(sql,p=[])=>(await db.query(sql,p)).rows[0]
-await initializeDemo(db,path=>path==='operations/events.sql'?'':readFile(new URL('../supabase/'+path,import.meta.url),'utf8'))
+await initializeDemo(db,path=>['operations/events.sql','operations/events-overnight.sql'].includes(path)?'':readFile(new URL('../supabase/'+path,import.meta.url),'utf8'))
 const finance=()=>one("select count(*)::int n,coalesce(sum(amount_signed),0)::text amount from public.win_admin_ledger")
 const before=await finance()
 await db.exec(await readFile(migration,'utf8'))
@@ -29,6 +30,7 @@ if(restore){
  await db.exec(await readFile(migration,'utf8'))
  console.log('OK restauración del catálogo y reaplicación con cifras intactas')
 }
+await db.exec(await readFile(new URL('../supabase/operations/events-overnight.sql',import.meta.url),'utf8'))
 const token='b'.repeat(64),admin='a'.repeat(64)
 const api=async(action,p={},who=token)=>(await one('select public.win_events_api($1,$2,$3::jsonb) r',[who,action,JSON.stringify(p)])).r
 const write=(action,p={},who)=>api(action,{requestId:crypto.randomUUID(),...p},who)
