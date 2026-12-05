@@ -212,7 +212,7 @@ begin
   and (coalesce(p->>'responsible','ALL')='ALL' or actor_id::text=p->>'responsible')
   and (coalesce((p->>'includeActivity')::boolean,true) or type<>'ACTIVITY_EVENT')
  ), paged as(select * from filtered order by registered_at desc,id desc limit 100 offset offset_rows)
- select jsonb_build_object('rows',coalesce((select jsonb_agg(to_jsonb(x)||jsonb_build_object('calendarId',x.calendar_origin,'calendarDate',x.calendar_date,'activityCourts',case when cardinality(x.courts)>0 then x.courts when origin.court is not null then array[origin.court] else '{}'::text[] end) order by registered_at desc,x.id desc)
+ select jsonb_build_object('rows',coalesce((select jsonb_agg(to_jsonb(x)||jsonb_build_object('calendarId',x.calendar_origin,'calendarDate',x.calendar_date,'activityDuration',coalesce(x.duration_min,origin.duration_min),'activityCourts',case when cardinality(x.courts)>0 then x.courts when origin.court is not null then array[origin.court] else '{}'::text[] end) order by registered_at desc,x.id desc)
   from paged x left join public.win_court_bookings origin on origin.id=x.calendar_origin),'[]'), 'total',(select count(*) from filtered),'offset',offset_rows,'limit',100,'categories',(select coalesce(jsonb_agg(c),'[]') from(select distinct category_label c from enriched order by c)x),'responsibles',(select coalesce(jsonb_agg(to_jsonb(x)),'[]') from(select distinct actor_id id,author name from enriched order by author)x)) into data;
  return data;
 end
