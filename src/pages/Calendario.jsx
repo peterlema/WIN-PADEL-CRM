@@ -78,6 +78,7 @@ export default function Calendario(){
  const writable=user&&['ADMIN','MANAGER','RECEPTION'].includes(user.role)
  const locked=busy||barBusy||Boolean(uncertain)
  const fail=e=>{if(e.status===401)clearToken();setError(e.message||String(e))}
+ useEffect(()=>{const update=()=>setRefresh(v=>v+1);window.addEventListener('win-receipt-changed',update);return()=>window.removeEventListener('win-receipt-changed',update)},[])
  useEffect(()=>{callApi('me').then(r=>setUser(r.user)).catch(fail);const timer=setInterval(()=>setNow(new Date()),15000);return()=>clearInterval(timer)},[])
  useEffect(()=>{let alive=true;setLoading(true);const run=++epoch.current
   Promise.all([api('range',{start,end}),api('collection.context')]).then(async([r,s])=>{if(!alive||run!==epoch.current)return;const rows=await withClassSettlements(r.rows,{start,end},callApi);r={...r,rows};if(alive&&run===epoch.current){setView(r);setShift(s.shift||null);setCanCollect(s.canCollect===true);setDetail(current=>current?(r.rows.find(b=>b.id===current.id)||current):null);const focus=initialFocus();if(focus){const target=r.rows.find(x=>x.id===focus.id);if(target){setDetail(target);sessionStore.removeItem('win_calendar_focus')}}}}).catch(e=>alive&&fail(e)).finally(()=>alive&&setLoading(false))
@@ -141,7 +142,7 @@ export default function Calendario(){
   <p className="m05-help">Este importe reduce el saldo de la actividad. El reconocimiento no genera un cobro en Caja.</p>
  </section>}
  {writable&&!detail.readOnly&&['RESERVA','ABONO'].includes(detail.kind)&&<div className="m05-detail"><PaymentAdjustments bookingId={detail.id} disabled={locked} onChanged={d=>{if(d.booking)setDetail(d.booking);setAttendance(null);setRefresh(v=>v+1);setSuccess('Pago actualizado.')}}/></div>}
- {detail.payments?.some(p=>p.receipt)&&<div className="m05-detail"><strong>Comprobantes al grupo</strong>{detail.payments.filter(p=>p.receipt&&!p.voided).map(p=><ReceiptSharing key={p.id} receipt={p.receipt} amount={p.amount} onChanged={()=>setRefresh(v=>v+1)}/>)}</div>}
+ {detail.payments?.some(p=>p.receipt)&&<div className="m05-detail"><strong>Comprobantes al grupo</strong>{detail.payments.filter(p=>p.receipt&&!p.voided).map(p=><ReceiptSharing key={p.id} receipt={p.receipt} amount={p.amount}/>)}</div>}
  {detail.kind==='CLASE'&&<div className="m05-detail"><ClassSettlementBadge booking={{...detail,classSettlement:view.rows.find(r=>r.id===detail.id)?.classSettlement}}/><p>Elegí «Dictada» si la clase se realizó y tocá «Guardar y cerrar». Para corregir un error, elegí «Programada / No dictada» y guardá. Los cobros del profesor se conservan.</p><p>{detail.lesson?.participants} alumnos · {detail.lesson?.classKind==='PARTIDO'?'Clase-partido':'Tradicional'}</p><p>{detail.status==='PERFORMED'?'Actividad registrada':'Valor estimado'} · Bruto {money(detail.economics?.gross)} · Profesor {money(detail.economics?.teacherPay)} · Neto WIN {money(detail.economics?.winNet)}</p><small>El dinero efectivamente rendido se consulta en Caja y Academia.</small></div>}
  {writable&&canMoveBooking(detail,now)&&<button type="button" className="secundario" disabled={locked} onClick={()=>requestMove(detail)}>Mover actividad</button>}
  {writable&&detail.readOnly&&detail.kind==='CLASE'&&detail.id.startsWith('op:')&&<button type="button" disabled={locked} onClick={()=>setCorrecting(detail.id.split(':')[1])}>Editar clase</button>}
