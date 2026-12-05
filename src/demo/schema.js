@@ -62,6 +62,7 @@ export async function initializeDemo(db,source){
  await db.exec(await source('migrations/20261204032047_win_reception_payment_history.sql'))
  await db.exec(await source('migrations/20261204032052_win_reception_transfer_reconciliation.sql'))
  await db.exec(await source('operations/bar-products-finance.sql'))
+ await db.exec(await source('operations/abono-conflicts.sql'))
  await db.exec(await source('migrations/20261204163216_win_prior_payment_recognition.sql'))
  await db.exec(`update public.win_products set name=case when name='Villa Manaos' then 'Agua Manaos' else name end,sale_price=2000,unit_cost=800,automatic_unit_cost=800,stock_configured=false,stock_min=5,cost_is_provisional=true;
  insert into public.win_bar_stock_movements(product_id,quantity_change,recorded_by,kind,source_key,note,unit_cost,cost_is_provisional)

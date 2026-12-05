@@ -57,8 +57,19 @@ const messages: Record<string,string> = {
  PARTICIPANTS_REQUIRED:'Podés vincular hasta cuatro participantes.',CATEGORY_MOVED_TO_CALENDAR:'Creá y administrá reservas, abonos y clases desde Calendario.',
  EDIT_AT_ORIGIN:'Abrí la actividad original en Calendario para corregirla.',ACTION_INVALID:'Operación no disponible.'
 };
-export function calendarError(error: {message?:string;code?:string}) {
+export function calendarError(error: {message?:string;code?:string;details?:string;detail?:string}) {
  if(error.code==='23P01')return {code:'COURT_TAKEN',message:messages.COURT_TAKEN,status:409};
  const code=Object.keys(messages).find(key=>String(error.message||'').includes(key));
+ if(code==='ABONO_CONFLICT'||code==='COURT_TAKEN'){
+  try{
+   const d=JSON.parse(error.details||error.detail||'null');
+   if(d&&/^\d{4}-\d{2}-\d{2}$/.test(d.date)&&/^C[1-4]$/.test(d.court)&&/^\d{2}:\d{2}$/.test(d.start)&&/^\d{2}:\d{2}$/.test(d.end)){
+    const [y,m,day]=d.date.split('-');
+    const name=typeof d.name==='string'?d.name.replace(/[\r\n\t]/g,' ').slice(0,120):'';
+    const kind=d.kind==='ABONO'?'Abono':d.kind==='CLASE'?'Clase':d.kind==='BLOQUEO'?'Bloqueo':'Reserva';
+    return {code,message:`${kind}${name?' de '+name:''}: ${day}/${m}/${y}, cancha ${d.court}, ${d.start}–${d.end}. El horario se superpone con esta actividad.`,status:409};
+   }
+  }catch{/* Keep the existing message for older servers or unknown error details. */}
+ }
  return {code:code||'CALENDAR_ERROR',message:code?messages[code]:'No se pudo confirmar la operación. Consultá su estado antes de repetir.',status:code==='SESSION_INVALID'?401:code==='NOT_AUTHORIZED'?403:code?409:500};
 }
