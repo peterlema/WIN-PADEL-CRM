@@ -20,7 +20,7 @@ const fakeToken = 'a'.repeat(64)
 const originalFetch = globalThis.fetch
 const originalDeno = globalThis.Deno
 let handler
-let moveResult
+let rpcResult
 const calls = []
 globalThis.Deno = {
   env: {get: name => ({SUPABASE_URL: origin, SUPABASE_SERVICE_ROLE_KEY: fakeKey})[name]},
@@ -33,8 +33,8 @@ globalThis[clientKey] = (url, key) => {
     rpc: async (name, params) => {
       calls.push({name, params})
       if (name === 'win_pin_session') return {data: [{role: 'RECEPTION'}], error: null}
-      assert.equal(name, 'win_calendar_move')
-      return moveResult
+      assert.ok(['win_calendar_move', 'win_abono_desk_api'].includes(name))
+      return rpcResult
     },
   }
 }
@@ -51,19 +51,23 @@ const occupied = {
   name: 'Titular demo', date: '2027-01-22', court: 'C2', start: '15:30', end: '17:00',
 }
 
-async function moveThroughEdge(result) {
+async function callThroughEdge(payload, rpc, result) {
   calls.length = 0
-  moveResult = result
+  rpcResult = result
   const res = await handler(new Request(origin + '/functions/v1/win-api', {
     method: 'POST', headers: {Authorization: 'Bearer ' + fakeToken, Origin: origin},
-    body: JSON.stringify(move),
+    body: JSON.stringify(payload),
   }))
   assert.deepEqual(calls, [
     {name: 'win_pin_session', params: {p_token: fakeToken}},
-    {name: 'win_calendar_move', params: {p_token: fakeToken, p: move}},
+    rpc,
   ])
   assert.equal(res.headers.get('Access-Control-Allow-Origin'), origin)
   return {status: res.status, body: await res.json()}
+}
+
+function moveThroughEdge(result) {
+  return callThroughEdge(move, {name: 'win_calendar_move', params: {p_token: fakeToken, p: move}}, result)
 }
 
 try {
@@ -88,6 +92,22 @@ try {
   const saved = {id: move.id, revision: 2, date: move.date, court: move.court, start: move.start}
   assert.deepEqual(await moveThroughEdge({data: saved, error: null}), {status: 200, body: saved})
   console.log('PASS calendar.move Edge: conflict JSON, same-day abono, fallback, success and RPC routing')
+  const series = {
+    action: 'calendar.abonoDesk.series.change', requestId: move.requestId, abonoId: occupied.id,
+    effectiveDate: '2027-01-22', firstDate: '2027-01-29', court: 'C2', start: '15:30', duration: 90,
+    previewToken: 'verified-demo-preview',
+  }
+  const seriesRpc = {name: 'win_abono_desk_api', params: {p_token: fakeToken, p_action: 'series.change', p: series}}
+  for (const [code, error] of Object.entries({
+    ABONO_SERIES_DATE_INVALID: 'Elegí una fecha futura dentro de la vigencia del abono.',
+    ABONO_SERIES_UNCHANGED: 'Cambiá el horario, la cancha, la duración o la primera fecha del abono.',
+    ABONO_SERIES_REVIEW: 'Hay una fecha que requiere revisión previa. Volvé a verificar el cambio.',
+    ABONO_SERIES_PREVIEW_CHANGED: 'El abono o su disponibilidad cambió. Volvé a verificar antes de guardar.',
+  })) {
+    const actual = await callThroughEdge(series, seriesRpc, {data: null, error: {code: 'P0001', message: code}})
+    assert.deepEqual(actual, {status: 409, body: {error, code}})
+  }
+  console.log('PASS series.change Edge: stale previews and business rejections use HTTP 409')
 } finally {
   mockedImport.deregister()
   delete globalThis[clientKey]

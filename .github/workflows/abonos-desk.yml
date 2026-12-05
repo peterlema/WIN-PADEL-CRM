@@ -1,5 +1,7 @@
 name: Verificar agenda de abonos
 on:
+  pull_request:
+    paths: ['src/**', 'supabase/**', 'scripts/**', 'playwright.abonos.config.js', '.github/workflows/abonos-desk.yml']
   push:
     branches: [main, feature/abonos-agenda]
 concurrency:
@@ -26,6 +28,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/abonos-desk.test.mjs
+      - run: node scripts/abono-series-change.test.mjs
+      - run: node scripts/abono-waitlist-conversion.test.mjs
       - run: npm install --no-save --package-lock=false pg@8.16.3 @playwright/test@1.56.1
       - run: node scripts/abonos-desk.test.mjs
         env:

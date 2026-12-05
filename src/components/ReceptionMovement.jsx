@@ -20,6 +20,7 @@ export default function ReceptionMovement({row,onOpen,expanded,label,method}){
    <span className="rec-activity-title">{label}{row.status==='VOID'&&<span className="rec-void">Anulado</span>}{row.modified&&<span className="rec-corrected">Corregido</span>}</span>
    <ActivityLine day={row.activity_day||row.activity_date} start={row.activity_start||row.start_time} duration={row.activityDuration||row.duration_min} courts={row.activityCourts||row.courts||[]}/>
    {row.mixed_payment&&<span className="rec-activity-line">Parte {Number(row.transfer)!==0?'transferencia':'efectivo'} del cobro mixto</span>}
+   {row.note&&<small className="rec-activity-line">{row.note}</small>}
    <small className="rec-author">Registró: {row.author} · {row.category_label||'Sin categoría'}</small>
   </span>
   <span className="rec-movement-value"><b className={Number(row.amount)<0?'rec-refund':''}>{activity?'Sin movimiento de dinero':formatMoney(row.amount)}</b><PaymentMethod cash={row.cash} transfer={row.transfer} mixed={row.mixed_payment} label={method}/><span className="rec-expand">{expanded?'Ocultar detalle':'Ver detalle y auditoría'}</span></span>

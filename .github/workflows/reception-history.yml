@@ -53,6 +53,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/receipt-notice-history.test.mjs
+      - run: node scripts/receipt-notices.test.mjs
       - run: node scripts/receipt-sharing.test.mjs
       - run: npm run test:reception-stabilization
       - run: npm run test:demo
