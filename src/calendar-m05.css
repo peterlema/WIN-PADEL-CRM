@@ -190,6 +190,7 @@ body:has(.m05--expanded) { overflow: hidden; }
 .m05-agenda-options { margin-left: auto; }
 .m05-density { gap: 2px; padding: 2px; background: #ededf5; border-radius: 7px; }
 .m05 .m05-density button,
+.m05 .m05-dawn-jump,
 .m05 .m05-agenda-options summary {
   min-height: 28px;
   padding: 3px 9px;
@@ -231,7 +232,8 @@ body:has(.m05--expanded) { overflow: hidden; }
 }
 .m05-day-board, .m05-week-board {
   position: relative;
-  height: calc(var(--m05-head-height) + var(--m05-grid-height));
+  --m05-body-start: calc(var(--m05-head-height) + var(--m05-dawn-track, 0px) + var(--m05-dawn-title-height, 0px));
+  height: calc(var(--m05-body-start) + var(--m05-grid-height));
 }
 .m05-day-board { min-width: 360px; }
 .m05-week-board { width: calc(var(--m05-hour-width) + 7 * var(--m05-week-day-width)); }
@@ -275,7 +277,7 @@ body:has(.m05--expanded) { overflow: hidden; }
 }
 .m05-court-columns, .m05-week-columns, .m05-time-column {
   position: absolute;
-  top: var(--m05-head-height);
+  top: var(--m05-body-start);
   bottom: 0;
 }
 .m05-court-columns, .m05-week-columns {
@@ -428,7 +430,7 @@ body:has(.m05--expanded) { overflow: hidden; }
 
 .m05-now-line {
   position: absolute;
-  top: calc(var(--m05-head-height) + var(--m05-now-offset));
+  top: calc(var(--m05-body-start) + var(--m05-now-offset));
   z-index: 4;
   inset-inline: 0;
   border-top: 2px solid #b92349;
@@ -465,3 +467,49 @@ body:has(.m05--expanded) { overflow: hidden; }
   .m05 .m05-booking-meta { gap: 3px; }
   .m05-popover-panel { right: auto; left: 0; }
 }
+
+
+/* Los tramos civiles se alinean con las canchas antes del horario comercial. */
+:is(.m05-day-board,.m05-week-board):has(> .m05-dawn-band) { --m05-dawn-title-height: 28px; }
+.m05-dawn-band { background: #fff5fa; }
+.m05 .m05-dawn-title {
+  position: sticky;
+  left: 0;
+  width: max-content;
+  margin: 0;
+  padding: 0 10px;
+  line-height: var(--m05-dawn-title-height);
+  color: #79234e;
+  font-size: .8125rem;
+}
+.m05-dawn-columns {
+  display: grid;
+  height: var(--m05-dawn-track);
+  box-shadow: inset 0 1px #edcbdc, inset 0 -1px #edcbdc;
+}
+.m05-day-board .m05-dawn-columns { grid-template-columns: var(--m05-hour-width) repeat(4,minmax(0,1fr)); }
+.m05-week-board .m05-dawn-columns { grid-template-columns: var(--m05-hour-width) repeat(28,var(--m05-week-court-width)); }
+.m05-dawn-time {
+  position: sticky;
+  left: 0;
+  z-index: 5;
+  background: #f7edf3;
+  color: #79234e;
+  font-size: .75rem;
+  font-weight: 700;
+}
+.m05-dawn-time > span {
+  position: absolute;
+  inset-inline: 0;
+  padding-top: 3px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.m05-dawn-court { position: relative; min-width: 0; border-left: 1px solid #edcbdc; }
+.m05-week-board .m05-dawn-court:nth-child(4n+2) { border-left-color: #d5aebe; }
+.m05 .m05-dawn-booking .m05-booking-meta { font-size: .6875rem; }
+.m05 .m05-dawn-booking .m05-booking-meta > span { overflow: hidden; text-overflow: ellipsis; }
+.m05-dawn-end { flex: 0 0 auto; font-size: .6875rem; }
+.m05 .m05-empty.m05-dawn-occupied { background: #fce7f3; border-top-color: #edcbdc; }
+
+.m05-event-overnight .m05-booking-meta { flex-wrap: wrap; row-gap: 0; }
