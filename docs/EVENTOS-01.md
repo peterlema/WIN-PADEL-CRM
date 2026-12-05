@@ -31,7 +31,7 @@ Las próximas fechas son virtuales, limitadas al período consultado. Se materia
 - `src/demo/{database,schema,rpcRoute}.js`: usa el mismo SQL y contratos que producción.
 - `supabase/functions/win-api/index.ts`: despacho aislado `events.*`.
 - `supabase/operations/events.sql`: tablas propias; guardas adicionales en reservas, abonos, clases fijas y recursos; envoltorio de `win_calendar_rows`; habilita devengo EVENTO sin caja abierta, sin cobro ficticio.
-- `supabase/operations/reports.sql`: clasifica `EVENT_REGISTRATION` como EVENTO; no agrega otra fuente de dinero.
+- `supabase/migrations/20261205194918_win_events_integration.sql`: incorpora la misma definición de `events.sql` y clasifica los cobros de inscripciones sobre el consolidado vigente de Administración.
 
 El canal de tareas de Dirección técnica no respondió en este entorno. No se enviaron mensajes ni se realizó publicación. El PR borrador #45 permite revisar estos puntos antes de integrar: https://github.com/peterlema/WIN-PADEL-CRM/pull/45 .
 
@@ -42,9 +42,9 @@ El canal de tareas de Dirección técnica no respondió en este entorno. No se e
 - Compilación Vite.
 - Suite Chrome y Safari/WebKit aprobada en GitHub Actions sobre el commit `00488b67ddde71b2a6fabd8736318044e3f6c85d`: crear serie, inscribir, cobrar mixto y cancelar sólo una edición. La ejecución local estuvo bloqueada por `listen EPERM 127.0.0.1:5188`; se verificó en CI: https://github.com/peterlema/WIN-PADEL-CRM/actions/runs/47543029215 .
 - Regresión local de reconocimiento de pagos anteriores aprobada (`node scripts/prior-payment.test.mjs`).
-- CI general de modo manual falla al comparar `operations/manual-mode.sql` con la migración histórica `20261126205645_win_manual_mode.sql` (byte 2819, línea 33). Ambos archivos están intactos respecto de la base; ese pendiente no se modifica en Eventos.
+- La comprobación de modo manual se corrigió en la base publicada. Se conserva la migración histórica.
 - Horarios de eventos limitados a la misma fecha civil, desde las 06:00 hasta las 24:00; no hay eventos de madrugada ni que atraviesen medianoche en este MVP.
-- La validación de series es conservadora frente a excepciones de abonos/clases fijas; puede rechazar una nueva recurrencia aunque una fecha aislada esté liberada. Debe revisarse antes de ampliar casos operativos de madrugada o calendarios con excepciones complejas.
+- Las recurrencias consultan la disponibilidad efectiva de reservas, abonos y clases fijas. Una fecha liberada se puede usar si no hay otra ocupación; una recurrencia se rechaza si alguna de sus fechas sigue ocupada.
 - Profesores: identificación múltiple y remuneración total acordada. No se distribuye automáticamente el honorario entre profesores ni se agrega control de disponibilidad del profesor entre eventos y Academia.
 - Torneos: tipo y agenda preparados; sin cuadros, categorías, partidos ni clasificación deportiva.
 - Sin cambios en la independencia de cajas existente; no se resuelve aquí la caja compartida temporal de Shop/Recepción.
@@ -53,7 +53,7 @@ El canal de tareas de Dirección técnica no respondió en este entorno. No se e
 
 1. Revisar guards y contrato de Calendario con Dirección técnica; ejecutar suite visual en entorno habilitado y comprobar excepciones de recurrencia.
 2. Volver a verificar `main`, frontend, esquema y `win-api` publicados al integrar.
-3. Aplicar `events.sql` después de las operaciones actuales de Calendario (incluido reconocimiento de pagos anteriores). Reaplicar la definición actualizada de `win_admin_ledger` de `reports.sql` para clasificar los cobros EVENTO, sin copiar versiones antiguas de otras funciones.
+3. Aplicar una sola vez `20261205194918_win_events_integration.sql` sobre v0.26.6. La migración actualiza `win_admin_ledger` sobre la definición vigente. `reports.sql` queda fuera del corte.
 4. Integrar despacho y errores de `win-api` sobre su versión vigente, conservando autenticación. Publicar frontend en una ventana única coordinada.
 5. Probar en demo una Cancha Abierta semanal completa. Recién después cargar la serie real: esta rama no crea eventos, participantes ni movimientos de prueba en producción.
 
