@@ -1,0 +1,32 @@
+name: Comprobantes y avisos sincronizados
+on:
+  push:
+    branches: [fix/receipt-notice-consistency]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/receipt-notices.test.mjs
+      - run: node scripts/receipt-sharing.test.mjs
+      - run: node scripts/payment-adjustments.test.mjs
+      - run: node scripts/daily-reconciliation.test.mjs
+      - run: node scripts/calendar-reception-stabilization.test.mjs
+      - run: node scripts/prior-payment.test.mjs
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install --with-deps chrome
+      - run: npx playwright test --config=playwright.receipt-notices.config.js --project=Chrome
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: receipt-notices-browser
+          path: test-results/
