@@ -30,18 +30,40 @@ jobs:
       - run: node scripts/abonos-desk.test.mjs
       - run: node scripts/abono-series-change.test.mjs
       - run: node scripts/abono-waitlist-conversion.test.mjs
-      - run: npm install --no-save --package-lock=false pg@8.16.3 @playwright/test@1.56.1
+      - run: npm install --no-save --package-lock=false pg@8.16.3
       - run: node scripts/abonos-desk.test.mjs
         env:
           ABONOS_TEST_DATABASE_URL: postgresql://postgres:isolated@127.0.0.1:5432/abonos_test
       - run: npm run test:calendar-move
       - run: npm run build
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            project: Chrome
+            browser: chrome
+          - os: macos-15
+            project: Safari-WebKit
+            browser: webkit
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
       - name: Usar espejo de Ubuntu disponible para los navegadores
+        if: runner.os == 'Linux'
         run: printf '%s\n' 'http://azure.archive.ubuntu.com/ubuntu' | sudo tee /etc/apt/apt-mirrors.txt
-      - run: npx playwright install --with-deps chrome webkit
-      - run: npx playwright test --config=playwright.abonos.config.js
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npx playwright test --config=playwright.abonos.config.js --project=${{ matrix.project }} --workers=1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: abonos-desk-browser
+          name: abonos-desk-browser-${{ matrix.project }}
           path: test-results/

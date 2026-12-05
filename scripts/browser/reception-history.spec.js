@@ -1,7 +1,9 @@
 import {test,expect} from '@playwright/test'
 test.afterEach(async({page},info)=>{if(info.status!==info.expectedStatus)console.log('RECEPTION_SCREEN',await page.locator('body').ariaSnapshot())})
 async function setup(page){
- await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:5188'?r.continue():r.abort())
+ const origin=new URL(test.info().project.use.baseURL).origin
+ expect(new URL(origin).hostname).toBe('127.0.0.1')
+ await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort())
  await page.goto('/#/demo/caja?perfil=RECEPTION')
  await expect(page.getByRole('button',{name:'+ Otros ingresos',exact:true})).toBeVisible({timeout:90000})
  return page.evaluate(async()=>{
@@ -59,5 +61,23 @@ test('historial sólo efectivo sin comprobantes; rechazo conserva pendiente y pe
  await notice.getByRole('button',{name:'Marcar comprobante enviado',exact:true}).click()
  await expect(notice.getByRole('alert')).toBeVisible()
  await notice.getByRole('button',{name:'Marcar comprobante enviado',exact:true}).click()
+ await expect(notice).toHaveCount(0)
+})
+test('una marca de comprobante desactualizada se refresca y permite reintentar',async({page})=>{
+ const {mid}=await setup(page);await refresh(page)
+ const notice=page.locator('.rec-receipt-notice').filter({hasText:'Cliente historial demo'})
+ const mark=notice.getByRole('button',{name:'Marcar comprobante enviado',exact:true})
+ await expect(mark).toBeVisible()
+ // Represent a write from another station, without dispatching the local UI event.
+ const revision=await page.evaluate(async movementId=>{
+  const {callApi}=await import('/src/api.js')
+  const receipt=await callApi('calendar.receipt.set',{requestId:crypto.randomUUID(),movementId,sent:false,revision:0})
+  return receipt.revision
+ },mid)
+ expect(revision).toBe(1)
+ await mark.click()
+ await expect(notice.getByRole('alert')).toContainText('Otra persona modificó esta actividad')
+ await expect(notice.getByText(/^No enviado · /)).toBeVisible()
+ await mark.click()
  await expect(notice).toHaveCount(0)
 })

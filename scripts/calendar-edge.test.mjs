@@ -33,7 +33,7 @@ globalThis[clientKey] = (url, key) => {
     rpc: async (name, params) => {
       calls.push({name, params})
       if (name === 'win_pin_session') return {data: [{role: 'RECEPTION'}], error: null}
-      assert.ok(['win_calendar_move', 'win_abono_desk_api'].includes(name))
+      assert.ok(['win_calendar_move', 'win_abono_desk_api', 'win_calendar_api'].includes(name))
       return rpcResult
     },
   }
@@ -108,6 +108,12 @@ try {
     assert.deepEqual(actual, {status: 409, body: {error, code}})
   }
   console.log('PASS series.change Edge: stale previews and business rejections use HTTP 409')
+  const mark = {action: 'calendar.receipt.set', requestId: move.requestId, movementId: move.id, sent: true, revision: 0}
+  const receiptRpc = {name: 'win_calendar_api', params: {p_token: fakeToken, p_action: 'receipt.set', p: mark}}
+  const staleReceipt = await callThroughEdge(mark, receiptRpc, {data: null, error: {code: 'P0001', message: 'STALE_REVISION'}})
+  assert.equal(staleReceipt.status, 409)
+  assert.equal(staleReceipt.body.code, 'STALE_REVISION')
+  console.log('PASS receipt.set Edge: stale revision preserves STALE_REVISION in the HTTP response')
 } finally {
   mockedImport.deregister()
   delete globalThis[clientKey]
