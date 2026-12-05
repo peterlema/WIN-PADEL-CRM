@@ -23,14 +23,14 @@ test('Recepción reserva con precio acordado y corrige actividad realizada sin a
   return {date,id:b.id}
  })
  await page.getByLabel('Fecha',{exact:true}).fill(fixture.date)
- await page.getByRole('button',{name:/Actividad realizada.*10:00 C3/}).click()
+ await page.getByRole('button',{name:/Actividad realizada.*10:00–11:30 · C3/}).click()
  await page.getByRole('button',{name:'Editar actividad',exact:true}).click()
  form=page.getByRole('dialog',{name:'Editar actividad',exact:true})
  await form.getByRole('button',{name:'Cancha 2',exact:true}).click()
  await form.getByRole('combobox',{name:'Inicio: horas',exact:true}).selectOption('11')
  await form.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
  await expect(form).toHaveCount(0)
- await expect(page.getByRole('button',{name:/Actividad realizada.*11:00 C2/})).toBeVisible()
+ await expect(page.getByRole('button',{name:/Actividad realizada.*11:00–12:30 · C2/})).toBeVisible()
  const result=await page.evaluate(async({date,id})=>{
   const {callApi}=await import('/src/api.js')
   const rows=(await callApi('calendar.range',{start:date,end:date})).rows
