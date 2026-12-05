@@ -41,7 +41,7 @@ test('Recepción resuelve el aviso sin referencia y sincroniza Historial y Calen
  await detail.getByRole('button',{name:'✓ Comprobante enviado',exact:true}).first().click()
  await expect(detail.getByRole('button',{name:'Marcar comprobante enviado',exact:true})).toHaveCount(1)
  await page.keyboard.press('Escape')
- await page.getByRole('navigation',{name:'Secciones'}).getByRole('link',{name:'Recepción / Caja',exact:true}).click()
+ await page.getByRole('navigation',{name:'Secciones'}).getByRole('link',{name:'Recepción',exact:true}).click()
  await expect(notices.getByRole('button',{name:'Marcar comprobante enviado',exact:true})).toHaveCount(1)
  const state=await page.evaluate(async()=>{const {callApi}=await import('/src/api.js');const view=await callApi('ops.overview');return view.notices.filter(n=>n.sourceType==='RECEIPT').map(n=>({id:n.sourceId,resolved:!!n.resolvedAt}))})
  expect(new Set(state.map(n=>n.id)).size).toBe(2)
