@@ -28,7 +28,7 @@ test('Recepción reserva con precio acordado y corrige actividad realizada sin a
  form=page.getByRole('dialog',{name:'Editar actividad',exact:true})
  await form.getByRole('button',{name:'Cancha 2',exact:true}).click()
  await form.getByRole('combobox',{name:'Inicio: horas',exact:true}).selectOption('11')
- await form.getByRole('button',{name:'Guardar cambios',exact:true}).click()
+ await form.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
  await expect(form).toHaveCount(0)
  await expect(page.getByRole('button',{name:/Actividad realizada.*11:00 C2/})).toBeVisible()
  const result=await page.evaluate(async({date,id})=>{

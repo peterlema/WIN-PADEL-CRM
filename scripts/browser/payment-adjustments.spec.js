@@ -105,7 +105,7 @@ test('un pago anterior reduce el saldo de una fecha de abono y deja Caja intacta
  await paidDate.fill('2026-12-03')
  await detail.getByLabel('Importe pagado anteriormente ($)',{exact:true}).fill('10.000,25')
  await detail.getByLabel('Observación del pago anterior (opcional)',{exact:true}).fill('Referencia del cobro anterior')
- const confirm=detail.getByRole('button',{name:'Guardar y Salir',exact:true})
+ const confirm=detail.getByRole('button',{name:'Guardar y cerrar',exact:true})
  await expect(confirm).toBeDisabled()
  await detail.getByLabel('Confirmo que el pago se recibió antes de empezar a cobrar en WIN.',{exact:true}).check()
  const setRecognition=enabled=>page.evaluate(async enabled=>{

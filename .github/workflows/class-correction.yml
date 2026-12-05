@@ -1,0 +1,34 @@
+name: Corrección directa de clases anteriores
+on:
+  push:
+    branches: [fix/reception-past-classes]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/class-correction.test.mjs
+      - run: node scripts/reception-autonomy.test.mjs
+      - run: node scripts/calendar-attendance-save.test.mjs
+      - run: node scripts/settlement-workbench.test.mjs
+      - run: node scripts/class-settlement.test.mjs
+      - run: node scripts/payment-adjustments.test.mjs
+      - run: node scripts/calendar-reception-stabilization.test.mjs
+      - run: node scripts/prior-payment.test.mjs
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --config=playwright.class-correction.config.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: class-correction-browser
+          path: test-results/
