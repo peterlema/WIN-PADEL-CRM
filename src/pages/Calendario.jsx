@@ -23,7 +23,8 @@ import {COURTS,ZONE,money,today,minutes,label,addDays,monday,longDate,shortDate,
 import {TimePicker,CourtPicker,DurationPicker,EndTime} from '../components/ActivityControls.jsx'
 import ValidatedForm from '../components/ValidatedForm.jsx'
 import {MoveActivityDialog} from '../components/CalendarMove.jsx'
-import CalendarGrid,{isMatchClass} from '../components/CalendarGrid.jsx'
+import CalendarGrid,{commercialEnd,isEventContinuation,isMatchClass} from '../components/CalendarGrid.jsx'
+import {time24} from '../activityTime.js'
 import {canMoveBooking,movePayload} from '../calendarMove.js'
 import ReservationConflict from '../components/ReservationConflict.jsx'
 import '../calendar-m05.css'
@@ -35,6 +36,29 @@ const uuid=()=>crypto.randomUUID()
 const isReservation=row=>['RESERVA','ABONO'].includes(row?.kind)
 const reservationOverride=row=>row.kind==='ABONO'&&row.lesson?.abonoOccurrenceDate?' · Fecha modificada':''
 const initialFocus=()=>{try{return JSON.parse(sessionStore.getItem('win_calendar_focus')||'null')}catch{return null}}
+const dawnHeight=viewport=>viewport?.querySelector('.m05-dawn-band')?.offsetHeight||0
+const currentScrollTop=(viewport,minute,first,scale)=>dawnHeight(viewport)+Math.max(0,(minute-first-60)*scale)
+const eventEditionKey=event=>JSON.stringify([event.seriesId,event.sourceDate])
+
+// El traslado usa fechas comerciales. Cada proyección nocturna describe la misma
+// ocupación real, incluso al consultar una semana que sólo incluye la continuación.
+function commercialMoveRows(rows){
+ const occupations=new Map()
+ for(const row of rows){
+  if(!row.event||row.eventDuration==null){
+   occupations.set(row.id,row)
+   continue
+  }
+  const key=eventEditionKey(row)+'/'+row.court
+  if(!occupations.has(key))occupations.set(key,{
+   ...row,date:row.originDate||row.businessDate,
+   start:isEventContinuation(row)?time24(row.eventStartsAt):row.start,
+   end:time24(row.eventEndsAt),duration:row.eventDuration,
+  })
+ }
+ return [...occupations.values()]
+}
+
 
 export default function Calendario(){
  const actionLock=useActionLock()
@@ -66,7 +90,7 @@ export default function Calendario(){
   if(loading||mode!=='day'||scrolled.current===date)return
   const minute=currentPosition(date)
   if(minute!=null&&scroll.current){
-   scroll.current.scrollTop=Math.max(0,(minute-settings.GRID_OPEN_MIN-60)*pxPerMinute)
+   scroll.current.scrollTop=currentScrollTop(scroll.current,minute,settings.GRID_OPEN_MIN,pxPerMinute)
    scrolled.current=date
   }
  },[loading,date,mode,settings.GRID_OPEN_MIN,pxPerMinute])
@@ -102,9 +126,15 @@ export default function Calendario(){
  function changeDensity(next){
   if(next===density)return
   const viewport=scroll.current
-  const timeOffset=(viewport?.scrollTop||0)/pxPerMinute
+  const top=viewport?.scrollTop||0
+  const dawn=dawnHeight(viewport)
   setDensity(next)
-  if(viewport)requestAnimationFrame(()=>{viewport.scrollTop=timeOffset*densityScale[next]})
+  if(viewport)requestAnimationFrame(()=>{
+   const nextDawn=dawnHeight(viewport)
+   viewport.scrollTop=top<dawn
+    ?top*nextDawn/dawn
+    :nextDawn+(top-dawn)*densityScale[next]/pxPerMinute
+  })
  }
  function goToCurrentTime(){
   const minute=currentPosition(date)
@@ -114,7 +144,7 @@ export default function Calendario(){
    go(currentPosition(calendarDate)==null?addDays(calendarDate,-1):calendarDate)
    return
   }
-  scroll.current?.scrollTo({top:Math.max(0,(minute-settings.GRID_OPEN_MIN-60)*pxPerMinute),behavior:'smooth'})
+  scroll.current?.scrollTo({top:currentScrollTop(scroll.current,minute,settings.GRID_OPEN_MIN,pxPerMinute),behavior:'smooth'})
  }
  useEffect(()=>{if(!draft?.kind)return;let alive=true;const timer=setTimeout(()=>api('quote',{id:draft.id,date:draft.date,kind:draft.kind,duration:Number(draft.duration),teacherId:draft.teacherId,lesson:{...draft.lesson,...Object.fromEntries(['gross','teacherPay','winAmount'].filter(k=>draft.lesson[k]!==''&&draft.lesson[k]!=null).map(k=>[k,parseMoneyInput(draft.lesson[k])]))}}).then(r=>{if(!alive)return;setQuote(r);if(draft.kind==='RESERVA'&&!draft.priceDirty){const suggested=r.transfer;setDraft(d=>d&&({...d,price:moneyInputValue(suggested)}))}}).catch(e=>alive&&setQuote({error:e.message})),180);return()=>{alive=false;clearTimeout(timer)}},[draft?.date,draft?.kind,draft?.duration,draft?.teacherId,draft?.priceMethod,draft?.priceDirty,JSON.stringify(draft?.lesson)])
  function clearEditor(){setSlotConflict(null);setPriorPaymentOpen(false);setAttendance(null);setDraft(null);setDetail(null);setPayment(null);setOperation(null);setReason('');setAudit(null);setMove(null);setError('')}
@@ -153,7 +183,17 @@ export default function Calendario(){
  const previewCash=Number(paymentBase?.cashReceived||0)+number(payment?.cash||''),previewTransfer=Number(paymentBase?.transferReceived||0)+number(payment?.transfer||'')
  const previewDiscount=payment?.method!=='MIXED'&&paymentBase?.mode==='STANDARD'&&Number(paymentBase.cash)>0&&Number(paymentBase.cash)<Number(paymentBase.base)?Math.round(previewCash*(Number(paymentBase.base)/Number(paymentBase.cash)-1)*100)/100:0
  const previewFinal=payment?.method==='MIXED'?number(payment.agreedFinal||''):Number(paymentBase?.base||0)-previewDiscount,previewBalance=Math.round((previewFinal-previewCash-previewTransfer-Number(detail?.priorPayment?.amount||0))*100)/100
- const visibleRows=(view.rows||[]).map(b=>b.kind==='CLASE'?{...b,displayName:(view.context?.coaches||[]).find(c=>c.id===b.teacherId)?.name||'Profesor sin identificar'}:b);settings.GRID_CLOSE_MIN=Math.max(Number(settings.GRID_CLOSE_MIN),...visibleRows.filter(b=>b.status!=='CANCELLED').map(b=>Math.ceil((minutes(b.start)+Number(b.duration))/30)*30));const active=visibleRows.filter(b=>b.status!=='CANCELLED')
+ const visibleRows=(view.rows||[]).map(b=>b.kind==='CLASE'
+  ?{...b,displayName:(view.context?.coaches||[]).find(c=>c.id===b.teacherId)?.name||'Profesor sin identificar'}:b)
+ const active=visibleRows.filter(b=>b.status!=='CANCELLED')
+ const commercialRows=active.filter(b=>!isEventContinuation(b))
+ const roundedEnd=booking=>Math.ceil(commercialEnd(booking)/30)*30
+ const createUntil=Math.max(Number(settings.GRID_CLOSE_MIN),...commercialRows.filter(b=>!b.event||b.eventDuration==null).map(roundedEnd))
+ settings.GRID_CLOSE_MIN=Math.max(createUntil,...commercialRows.map(roundedEnd))
+ const activityCount=new Set(active.map(b=>b.event?eventEditionKey(b):b.id)).size
+ const hasDawn=active.some(isEventContinuation)
+ const moveRows=commercialMoveRows(visibleRows)
+
  const modal=Boolean(draft||detail||move||events)
  const conflictReview=slotConflict&&<ReservationConflict key={slotConflict.id+slotConflict.date+slotConflict.start} conflict={slotConflict} disabled={locked}/>
  function rejectedMove(message,conflict){setSlotConflict(conflict||null);fail(new Error(message))}
@@ -197,7 +237,7 @@ export default function Calendario(){
   <div className="m05-agenda-controls">
    <div className="m05-agenda-date">
     <h2 id="m05-agenda-title">{mode==='day'?longDate(date):longDate(start)+' al '+longDate(end)}</h2>
-    <span role="status">{loading?'Cargando agenda…':active.length+(active.length===1?' actividad':' actividades')} · Buenos Aires</span>
+    <span role="status">{loading?'Cargando agenda…':activityCount+(activityCount===1?' actividad':' actividades')} · Buenos Aires</span>
    </div>
    <div className="m05-date-controls" role="group" aria-label="Navegación por fecha">
     <button type="button" className="secundario m05-arrow" aria-label="Período anterior" disabled={locked} onClick={()=>go(addDays(date,mode==='day'?-1:-7))}>‹</button>
@@ -222,6 +262,8 @@ export default function Calendario(){
     {activityLegend.map(([kind,text])=><span key={kind} className={kind}>{text}</span>)}
    </div>
    <div className="m05-agenda-options">
+    {hasDawn&&<button type="button" className="secundario m05-dawn-jump" disabled={loading}
+     onClick={()=>scroll.current?.scrollTo({top:0,behavior:'smooth'})}>Ver madrugada</button>}
     <div className="m05-density" role="group" aria-label="Densidad de la grilla">
      <button type="button" className="secundario" aria-pressed={density==='normal'} onClick={()=>changeDensity('normal')}>Normal</button>
      <button type="button" className="secundario" aria-pressed={density==='compact'} onClick={()=>changeDensity('compact')}>Compacta</button>
@@ -240,7 +282,7 @@ export default function Calendario(){
    </div>
   </div>
 
-  <CalendarGrid key={mode} date={start} weekly={mode==='week'} rows={visibleRows} settings={settings} moveSettings={moveSettings}
+  <CalendarGrid key={mode} date={start} weekly={mode==='week'} rows={visibleRows} moveRows={moveRows} settings={settings} moveSettings={moveSettings} createUntil={createUntil}
    allowMove={Boolean(writable)} onMove={saveMove} onReject={rejectedMove} now={now} onCreate={create}
    onOpen={open} disabled={locked||loading||Boolean(move)} scrollRef={scroll} pxPerMinute={pxPerMinute}/>
   {mode==='day'&&visibleRows.some(b=>b.status==='CANCELLED')&&<details className="m05-cancelled">
@@ -299,7 +341,7 @@ export default function Calendario(){
  {!detail.readOnly&&<><button className="secundario" onClick={()=>setAudit(a=>a?null:[])}>{audit?'Ocultar historial':'Ver historial de esta actividad'}</button>{audit&&<CalendarReveal as="div"><CalendarHistory bookingId={detail.id}/></CalendarReveal>}</>}
  {writable&&!String(detail.id).startsWith('op:')&&<CalendarBar booking={detail} onBusyChange={setBarBusy} onChanged={()=>{clearEditor();setRefresh(v=>v+1)}}/>}
  </Modal>}
- {move&&<MoveActivityDialog booking={move.booking} initialTarget={move.target} rows={visibleRows} settings={moveSettings} now={now} busy={locked} error={error} uncertain={uncertainControls} conflict={slotConflict} onTargetChange={()=>setSlotConflict(null)} onClose={close} onConfirm={payload=>write('move',payload,result=>{setView(v=>({...v,rows:v.rows.map(r=>r.id===move.booking.id?result:r)}));setMove(null);setDate(result.date)})}/>}
+ {move&&<MoveActivityDialog booking={move.booking} initialTarget={move.target} rows={moveRows} settings={moveSettings} now={now} busy={locked} error={error} uncertain={uncertainControls} conflict={slotConflict} onTargetChange={()=>setSlotConflict(null)} onClose={close} onConfirm={payload=>write('move',payload,result=>{setView(v=>({...v,rows:v.rows.map(r=>r.id===move.booking.id?result:r)}));setMove(null);setDate(result.date)})}/>}
  {history&&<Modal titulo="Historial del calendario" onCerrar={()=>setHistory(false)}><CalendarHistory/></Modal>}
  {schedules&&<ReceiverSchedules onClose={()=>setSchedules(false)}/>}
  </main>

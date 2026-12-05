@@ -52,17 +52,35 @@ jobs:
           fi
           cmp supabase/operations/shop.sql supabase/migrations/*_win_shop_reception.sql
       - run: npm run build
-      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1 pg@8.16.3
+      - run: npm install --no-save --package-lock=false pg@8.16.3
       - name: Validar transacciones concurrentes en Postgres
         run: node supabase/tests/shop.test.mjs
         env:
           SHOP_TEST_DATABASE_URL: postgres://postgres:disposable-shop-tests@localhost:55435/shop_test
-      - run: npx playwright install --with-deps chrome webkit
-      - run: npx playwright test --config=playwright.shop.config.js
+  browsers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, browser: chrome, project: 'Chrome escritorio'}
+          - {os: macos-15, browser: webkit, project: 'Safari móvil'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npx playwright test --config=playwright.shop.config.js --workers=1 --project="${{ matrix.project }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: shop-test-results
+          name: shop-test-results-${{ matrix.browser }}
           path: |
             playwright-report
             test-results

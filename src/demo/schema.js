@@ -71,6 +71,7 @@ export async function initializeDemo(db,source){
  await db.exec(await source('operations/abono-waitlist-conversion.sql'))
  await db.exec(await source('operations/reservation-conflict-review.sql'))
  await db.exec(await source('operations/events.sql'))
+ await db.exec(await source('operations/events-overnight.sql'))
  await db.exec(`update public.win_products set name=case when name='Villa Manaos' then 'Agua Manaos' else name end,sale_price=2000,unit_cost=800,automatic_unit_cost=800,stock_configured=false,stock_min=5,cost_is_provisional=true;
  insert into public.win_bar_stock_movements(product_id,quantity_change,recorded_by,kind,source_key,note,unit_cost,cost_is_provisional)
  select p.id,100,a.id,'OPENING','DEMO:'||p.id,'Existencias ficticias para practicar',800,true from public.win_products p cross join win_auth.login_accounts a where a.username='demo-admin' and p.business_unit='CAFE_BAR';`)
