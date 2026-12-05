@@ -3,8 +3,8 @@ import {COURTS,minutes,label} from './calendarUtils.js'
 export const slotTime=(date,start)=>Date.parse(date+'T00:00:00-03:00')+minutes(start)*60000
 export const canMoveBooking=(row,now=new Date())=>!row.readOnly&&['SCHEDULED','PERFORMED'].includes(row.status)&&['RESERVA','CLASE','ABONO'].includes(row.kind)
 export const sameSlot=(row,target)=>row.date===target.date&&row.court===target.court&&row.start===target.start
-export function destinationAt(date,court,clientY,columnTop,grabOffset,first){
- const minute=first+Math.round((clientY-columnTop-grabOffset)/1.5/15)*15
+export function destinationAt(date,court,clientY,columnTop,grabOffset,first,pxPerMinute=1.5){
+ const minute=first+Math.round((clientY-columnTop-grabOffset)/pxPerMinute/15)*15
  return {date,court,start:label(Math.max(0,minute)),minute}
 }
 const courtTaken='Cancha ocupada en ese horario.'

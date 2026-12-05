@@ -6,6 +6,7 @@ test('Eventos muestra final al día siguiente, guarda una serie indefinida y con
  await page.goto('/#/demo/calendario')
  await expect(page.getByRole('button',{name:'Crear evento',exact:true}).first()).toBeEnabled({timeout:120000})
  await page.getByLabel('Perfil de prueba',{exact:true}).selectOption('RECEPTION')
+ await page.getByRole('navigation',{name:'Secciones'}).getByRole('link',{name:'Calendario',exact:true}).click()
  await page.getByRole('button',{name:'Crear evento',exact:true}).first().click()
  const dialog=page.getByRole('dialog',{name:'Eventos y Torneos'})
  const date=await page.evaluate(async()=>{const {today,addDays}=await import('/src/calendarUtils.js');return addDays(today(),7)})

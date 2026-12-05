@@ -1,6 +1,6 @@
 # EVT-02 — Eventos que atraviesan medianoche
 
-Base: main `1e06a57`, WIN Gestión v0.26.7. Rama independiente `feat/events-overnight`. Candidata de desarrollo `0.26.8-events.0`; no implica publicación ni decisión de versión final.
+Base inicial: main `1e06a57`, WIN Gestión v0.26.7. Durante el trabajo main avanzó a `3fe6efc` (v0.26.8); esa base se incorporó conservando íntegro el rediseño. Rama independiente `feat/events-overnight`. Candidata de desarrollo `0.26.9-events.0`; no implica publicación ni decisión de versión final.
 
 ## Verificación y causa
 
@@ -34,6 +34,6 @@ El navegador valida horarios completos y una serie/edición sin pagos generados.
 
 ## Pendiente real y coordinación
 
-`Calendario.jsx` permanece intacto y reservado para Diseño. [Contrato para Diseño](EVT-02-CALENDARIO-CONTRATO.md) detalla los campos y el cambio mínimo: usar minutos civiles explícitos en los tramos de evento, mostrar la franja de medianoche y abrir la misma edición desde ambas fechas. La grilla actual utiliza minutos comerciales y colocaría el tramo 00:00 al pie del día siguiente; aplicar únicamente el backend no completa el resultado visual.
+`Calendario.jsx` permanece intacto y reservado para Diseño. [Contrato para Diseño](EVT-02-CALENDARIO-CONTRATO.md) detalla los campos y el cambio mínimo: usar minutos civiles explícitos en los tramos de evento, mostrar una banda de madrugada por cancha en Día/Semana, conservar ocupada toda la franja comercial de origen y abrir la misma edición desde ambas fechas. La grilla actual utiliza minutos comerciales y colocaría el tramo 00:00 al pie del día siguiente; aplicar únicamente el backend no completa el resultado visual.
 
 **No listo para publicar aisladamente.** Falta coordinar y validar el renderizado de Día/Semana con Diseño. No integrar a main, migrar producción ni publicar desde esta rama. Revisar también la carga de demo con otros trabajos que agreguen archivos a schema.js/database.js. El cierre requiere comprobar el conjunto sobre la última base de Diseño y confirmar que no se duplican las actividades económicas ni sus contadores.

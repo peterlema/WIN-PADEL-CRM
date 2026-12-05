@@ -6,6 +6,7 @@ assert.equal(canMoveBooking(b,now),true)
 for(const patch of [{status:'CANCELLED'},{readOnly:true},{kind:'BLOQUEO'},{kind:'EVENTO'}])assert.equal(canMoveBooking({...b,...patch},now),false)
 assert.deepEqual(destinationAt(b.date,'C3',677,100,30,480),{date:b.date,court:'C3',start:'14:00',minute:840})
 assert.equal(destinationAt(b.date,'C3',695,100,30,480).start,'14:15')
+assert.deepEqual(destinationAt(b.date,'C3',599,100,30,480,1.25),{date:b.date,court:'C3',start:'14:15',minute:855})
 const target={date:b.date,court:'C3',start:'19:15'}
 assert.equal(validateMove(b,target,[b],settings,now),'')
 assert.match(validateMove(b,target,[b,{...b,id:'two',court:'C3',start:'20:00'}],settings,now),/ocupada/)

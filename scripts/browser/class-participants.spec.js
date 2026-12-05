@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test'
 const date='2026-12-03'
-test('alumnos identificados visibles antes de abrir, en Día y Semana; actualiza al refrescar',async({page})=>{
+test('avisos de alumnos por identificar en Día y Semana y recuento en el detalle',async({page})=>{
  const writes=[],errors=[]
  page.on('pageerror',e=>errors.push(e.message))
  let ids=['one','two']
@@ -24,16 +24,22 @@ test('alumnos identificados visibles antes de abrir, en Día y Semana; actualiza
   await expect(badge).toBeVisible()
   await expect(board.getByRole('img',{name:'0 de 4 alumnos identificados · faltan 4 por identificar',exact:true})).toBeVisible()
   await expect(board.getByRole('img',{name:'1 de 2 alumnos identificados · falta 1 por identificar',exact:true})).toBeVisible()
-  await expect(board.locator('.complete')).toHaveText('✓ 4/4 identificados')
-  // El aviso, horario y estado deben caber completos, incluso en las columnas semanales.
+  const full=board.locator('[data-move-id="full"]')
+  await expect(full).toHaveAccessibleName(/4 de 4 alumnos identificados/)
+  await expect(full.locator('.m05-class-participants')).toHaveCount(0)
   for(const card of await board.locator('.m05-booking.CLASE').all()){
+   await expect(card.locator('.m05-booking-meta')).toContainText('08:00–09:00')
+   await expect(card.locator('.m05-booking-meta')).toContainText('Programada')
    const fit=await card.evaluate(el=>({horizontal:el.scrollWidth<=el.clientWidth,vertical:el.scrollHeight<=el.clientHeight}))
    expect(fit).toEqual({horizontal:true,vertical:true})
   }
   await expect(page.getByRole('dialog')).toHaveCount(0)
   if(mode==='day'){
    await badge.click()
-   await expect(page.getByRole('dialog')).toBeVisible()
+   const dialog=page.getByRole('dialog')
+   await expect(dialog).toBeVisible()
+   await dialog.getByText('Datos de la actividad',{exact:true}).click()
+   await expect(dialog.getByText('2/4 identificados',{exact:true})).toBeVisible()
    await page.getByRole('button',{name:'Cerrar ventana',exact:true}).click()
    await page.screenshot({path:test.info().outputPath('class-participants-day.png'),fullPage:true})
   }
@@ -41,7 +47,7 @@ test('alumnos identificados visibles antes de abrir, en Día y Semana; actualiza
  ids=['one','two','three','four']
  await page.getByRole('button',{name:'Actualizar',exact:true}).click()
  await expect(page.locator('.m05-week-board .m05-class-participants.incomplete')).toHaveCount(2)
- await expect(page.locator('.m05-week-board .complete')).toHaveCount(2)
+ await expect(page.locator('.m05-week-board').getByRole('button',{name:/4 de 4 alumnos identificados/})).toHaveCount(2)
  expect(writes).toEqual([])
  expect(errors).toEqual([])
 })

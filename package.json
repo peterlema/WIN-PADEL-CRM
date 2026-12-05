@@ -1,7 +1,7 @@
 {
   "name": "win-padel-crm",
   "private": true,
-  "version": "0.26.8-events.0",
+  "version": "0.26.9-events.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

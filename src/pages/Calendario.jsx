@@ -15,7 +15,6 @@ import ClassParticipantsBadge from '../components/ClassParticipantsBadge.jsx'
 import ClassCorrection from '../components/ClassCorrection.jsx'
 import ClassSettlementBadge from '../components/ClassSettlementBadge.jsx'
 import {withClassSettlements} from '../classSettlement.js'
-import {classParticipants} from '../classParticipants.js'
 import AbonosDesk from '../components/AbonosDesk.jsx'
 import EventsDesk from '../components/EventsDesk.jsx'
 import {ClientPicker,Customers,Waitlist} from '../components/CalendarClients.jsx'
@@ -23,54 +22,25 @@ import {CalendarBar,ReceiverSchedules} from '../components/CalendarTools.jsx'
 import {COURTS,ZONE,money,today,minutes,label,addDays,monday,longDate,shortDate,timestamp,number,paidInWin,kindLabel,stateLabel,paymentLabel,currentPosition} from '../calendarUtils.js'
 import {TimePicker,CourtPicker,DurationPicker,EndTime} from '../components/ActivityControls.jsx'
 import ValidatedForm from '../components/ValidatedForm.jsx'
-import {useGridMove,MovePreview,MoveGhost,MoveActivityDialog} from '../components/CalendarMove.jsx'
+import {MoveActivityDialog} from '../components/CalendarMove.jsx'
+import CalendarGrid,{isMatchClass} from '../components/CalendarGrid.jsx'
 import {canMoveBooking,movePayload} from '../calendarMove.js'
 import ReservationConflict from '../components/ReservationConflict.jsx'
 import '../calendar-m05.css'
 const api=(action,p={})=>callApi('calendar.'+action,p)
-const PX=1.5
+const densityScale={normal:1.5,compact:1.25}
+const activityLegend=[['RESERVA','Reserva'],['ABONO','Abono'],['CLASE','Clase'],['CLASE-PARTIDO','Clase-partido'],['EVENTO','Evento'],['BLOQUEO','Bloqueo']]
 const defaults={GRID_OPEN_MIN:480,GRID_CLOSE_MIN:1500,BOOKING_DEFAULT_DURATION:90}
 const uuid=()=>crypto.randomUUID()
 const isReservation=row=>['RESERVA','ABONO'].includes(row?.kind)
 const reservationOverride=row=>row.kind==='ABONO'&&row.lesson?.abonoOccurrenceDate?' · Fecha modificada':''
 const initialFocus=()=>{try{return JSON.parse(sessionStore.getItem('win_calendar_focus')||'null')}catch{return null}}
 
-function DayGrid({date,rows,settings,moveSettings,allowMove,now,onCreate,onOpen,onMove,onReject,disabled,scrollRef}){
- const first=Number(settings.GRID_OPEN_MIN),last=Number(settings.GRID_CLOSE_MIN),position=currentPosition(date,now)
- const {drag,bookingProps,columnProps}=useGridMove({rows,settings:moveSettings,now,disabled:disabled||!allowMove,onMove,onReject})
- const slots=Array.from({length:Math.ceil((last-first)/30)},(_,i)=>first+i*30)
- return <><MoveGhost drag={drag}/><div className="m05-day-scroll" ref={scrollRef}><div className="m05-day-board" style={{height:(last-first)*PX+48}}>
-  <div className="m05-day-head"><span>Hora</span>{COURTS.map(c=><strong key={c}>CANCHA {c.slice(1)}</strong>)}</div>
-  <div className="m05-time-column">{slots.map(m=><span key={m} style={{top:(m-first)*PX,height:30*PX}}>{label(m)}</span>)}</div>
-  <div className="m05-court-columns">{COURTS.map(c=><div className="m05-court-column" key={c} aria-label={'Cancha '+c.slice(1)} {...columnProps(date,c)}>
-   {slots.map(m=><button key={m} type="button" className="m05-empty" style={{top:(m-first)*PX,height:30*PX}} aria-label={`Crear en ${c} ${date} ${label(m)}`} disabled={disabled||rows.some(b=>b.court===c&&b.status!=='CANCELLED'&&minutes(b.start)<m+30&&minutes(b.start)+Number(b.duration)>m)} onClick={()=>onCreate(c,label(m))}><span>+</span></button>)}
-   {rows.filter(b=>b.court===c&&b.status!=='CANCELLED').map(b=>{const top=(minutes(b.start)-first)*PX,height=Number(b.duration)*PX;return <button key={b.id} type="button" className={'m05-booking '+b.kind+(b.status==='PERFORMED'?' performed':'')+(drag?.row.id===b.id?' moving':'')} style={{top:Math.max(0,top),height:Math.max(30,Math.min(height,(last-first)*PX-Math.max(0,top)))}} {...bookingProps(b,onOpen)} disabled={disabled} aria-label={`${kindLabel[b.kind]} ${b.displayName||b.name} ${b.kind==='CLASE'?b.lesson?.participants+' alumnos':''} ${b.start} ${c} ${classParticipants(b)?.text||''}`}><span className="m05-booking-heading"><strong title={b.displayName||b.name}>{b.displayName||b.name}</strong><BookingPaymentBadge booking={b}/></span><ReceiptBadge booking={b}/><span>{b.start}–{b.end}{b.kind==='CLASE'?' · '+b.lesson?.participants+' '+(Number(b.lesson?.participants)===1?'alumno':'alumnos'):' · '+kindLabel[b.kind]}</span><ClassParticipantsBadge booking={b}/><small>{stateLabel(b)}{['RESERVA','ABONO'].includes(b.kind)?' · '+(paymentLabel[b.paymentStatus]||'Pendiente')+reservationOverride(b):''}<ClassSettlementBadge booking={b}/></small>{Number(paidInWin(b))>0&&<small>{money(paidInWin(b))} recibido</small>}{b.priorPayment&&<small>Pago anterior {money(b.priorPayment.amount)}</small>}</button>})}
-   <MovePreview drag={drag} date={date} court={c} first={first}/>
-  </div>)}</div>
-  {position!=null&&position>=first&&position<=last&&<div className="m05-now-line" role="img" aria-label={'Hora actual de Buenos Aires '+label(position)} style={{top:48+(position-first)*PX}}><span>{label(position)}</span></div>}
- </div></div></>
-}
-
-function WeekGrid({start,rows,settings,moveSettings,allowMove,onlyAbonos,onCreate,onOpen,onMove,onReject,disabled,now}){
- const dates=Array.from({length:7},(_,i)=>addDays(start,i)),first=Number(settings.GRID_OPEN_MIN),last=Number(settings.GRID_CLOSE_MIN)
- const {drag,bookingProps,columnProps}=useGridMove({rows,settings:moveSettings,now,disabled:disabled||!allowMove,onMove,onReject})
- const times=Array.from({length:Math.ceil((last-first)/30)},(_,i)=>first+i*30)
- const visible=rows.filter(b=>b.status!=='CANCELLED'&&(!onlyAbonos||b.kind==='ABONO'))
- return <><MoveGhost drag={drag}/><div className="m05-week-scroll"><div className="m05-week-board" style={{height:(last-first)*PX+92,width:70+7*620}}>
-  <div className="m05-week-day-head"><span>Jornada</span>{dates.map(d=><strong key={d}>{longDate(d)}</strong>)}</div>
-  <div className="m05-week-court-head"><span>Hora</span>{dates.flatMap(d=>COURTS.map(c=><strong key={d+c}>CANCHA {c.slice(1)}</strong>))}</div>
-  <div className="m05-time-column">{times.map(m=><span key={m} style={{top:(m-first)*PX,height:30*PX}}>{label(m)}</span>)}</div>
-  <div className="m05-week-columns">{dates.flatMap(d=>COURTS.map(c=><div className="m05-court-column" key={d+c} aria-label={longDate(d)+' · '+c} {...columnProps(d,c)}>
-   {times.map(m=>{const taken=rows.some(b=>b.date===d&&b.court===c&&b.status!=='CANCELLED'&&minutes(b.start)<m+30&&minutes(b.start)+Number(b.duration)>m);return <button key={m} type="button" className="m05-empty" style={{top:(m-first)*PX,height:30*PX}} aria-label={`Crear en ${c} ${d} ${label(m)}`} disabled={disabled||taken} onClick={()=>onCreate(c,label(m),d,onlyAbonos)}>{onlyAbonos&&taken?'Ocupado':'+'}</button>})}
-   {visible.filter(b=>b.date===d&&b.court===c).map(b=><button key={b.id} type="button" className={'m05-booking '+b.kind+(drag?.row.id===b.id?' moving':'')} style={{top:(minutes(b.start)-first)*PX,height:Number(b.duration)*PX}} disabled={disabled} {...bookingProps(b,onOpen)}><span className="m05-booking-heading"><strong title={b.displayName||b.name}>{b.displayName||b.name}</strong><BookingPaymentBadge booking={b}/></span><ReceiptBadge booking={b}/><span>{b.start}–{b.end}</span><ClassParticipantsBadge booking={b}/><small>{b.kind==='CLASE'?stateLabel(b):paymentLabel[b.paymentStatus]||stateLabel(b)}{reservationOverride(b)}{b.priorPayment&&' · Pago anterior'}<ClassSettlementBadge booking={b}/></small></button>)}
-   <MovePreview drag={drag} date={d} court={c} first={first}/>
-  </div>))}</div>
-  {dates.map((d,i)=>{const pos=currentPosition(d,now);return pos!=null&&pos>=first&&pos<=last?<div key={d} className="m05-now-line" role="img" aria-label={'Hora actual de Buenos Aires '+label(pos)} style={{top:92+(pos-first)*PX,left:70+i*620,right:'auto',width:620}}><span>{label(pos)}</span></div>:null})}
- </div></div></>
-}
-
 export default function Calendario(){
  const actionLock=useActionLock()
+ const [density,setDensity]=useState('normal'),[expanded,setExpanded]=useState(false)
+ const page=useRef(null)
+ const pxPerMinute=densityScale[density]
  const [user,setUser]=useState(null),[mode,setMode]=useState('day'),[date,setDate]=useState(initialFocus()?.date||today()),[now,setNow]=useState(new Date()),[view,setView]=useState({rows:[],settings:defaults,context:{coaches:[]}}),[refresh,setRefresh]=useState(0),[loading,setLoading]=useState(true)
  const [events,setEvents]=useState(null)
  const [move,setMove]=useState(null),[history,setHistory]=useState(false),[attendance,setAttendance]=useState(null)
@@ -83,6 +53,7 @@ export default function Calendario(){
  const moveSettings={...defaults,...view.settings},settings={...moveSettings},start=mode==='week'||mode==='abonos'?monday(date):date,end=mode==='week'||mode==='abonos'?addDays(start,6):date
  const writable=user&&['ADMIN','MANAGER','RECEPTION'].includes(user.role)
  const locked=busy||barBusy||Boolean(uncertain)
+ const agendaView=mode==='day'||mode==='week'
  const fail=e=>{if(e.status===401)clearToken();setError(e.code==='CLASS_SERIES_INVALID'?'La repetición semanal debe comenzar hoy o en una fecha futura. Para cargar una clase anterior, desmarcá «Repetir esta clase semanalmente». No hace falta una fecha final.':e.message||String(e))}
  useEffect(()=>{const update=()=>setRefresh(v=>v+1);window.addEventListener('win-receipt-changed',update);return()=>window.removeEventListener('win-receipt-changed',update)},[])
  useEffect(()=>{callApi('me').then(r=>setUser(r.user)).catch(fail);const timer=setInterval(()=>setNow(new Date()),15000);return()=>clearInterval(timer)},[])
@@ -91,7 +62,60 @@ export default function Calendario(){
   return()=>{alive=false}
  },[start,end,refresh])
  useEffect(()=>{if(!writable||loading)return;const kind=sessionStore.getItem('win_calendar_create');if(!['ABONO','RESERVA','CLASE'].includes(kind))return;sessionStore.removeItem('win_calendar_create');create('C4','08:00',today(),kind==='ABONO',kind==='CLASE'?'CLASE':'RESERVA')},[writable,loading])
- useEffect(()=>{if(loading||mode!=='day'||scrolled.current===date)return;const n=currentPosition(date);if(n!=null&&scroll.current){scroll.current.scrollTop=Math.max(0,(n-settings.GRID_OPEN_MIN-60)*PX);scrolled.current=date}},[loading,date,mode,settings.GRID_OPEN_MIN])
+ useEffect(()=>{
+  if(loading||mode!=='day'||scrolled.current===date)return
+  const minute=currentPosition(date)
+  if(minute!=null&&scroll.current){
+   scroll.current.scrollTop=Math.max(0,(minute-settings.GRID_OPEN_MIN-60)*pxPerMinute)
+   scrolled.current=date
+  }
+ },[loading,date,mode,settings.GRID_OPEN_MIN,pxPerMinute])
+ useEffect(()=>{
+  if(!expanded)return
+  const element=page.current
+  function syncFullscreen(){
+   if(document.fullscreenElement!==element)setExpanded(false)
+  }
+  function exitOnEscape(event){
+   if(event.key==='Escape'&&!event.defaultPrevented&&!document.fullscreenElement&&!element.querySelector('dialog[open],.m05-move-ghost'))setExpanded(false)
+  }
+  document.addEventListener('fullscreenchange',syncFullscreen)
+  window.addEventListener('keydown',exitOnEscape)
+  return ()=>{
+   document.removeEventListener('fullscreenchange',syncFullscreen)
+   window.removeEventListener('keydown',exitOnEscape)
+  }
+ },[expanded])
+
+ function toggleFullscreen(){
+  const element=page.current
+  if(expanded){
+   if(document.fullscreenElement===element){
+    document.exitFullscreen().catch(()=>{})
+   }else setExpanded(false)
+   return
+  }
+  setExpanded(true)
+  // La vista expandida también funciona si el navegador no concede pantalla completa.
+  element.requestFullscreen?.().catch(()=>{})
+ }
+ function changeDensity(next){
+  if(next===density)return
+  const viewport=scroll.current
+  const timeOffset=(viewport?.scrollTop||0)/pxPerMinute
+  setDensity(next)
+  if(viewport)requestAnimationFrame(()=>{viewport.scrollTop=timeOffset*densityScale[next]})
+ }
+ function goToCurrentTime(){
+  const minute=currentPosition(date)
+  if(minute==null){
+   const calendarDate=today()
+   scrolled.current=''
+   go(currentPosition(calendarDate)==null?addDays(calendarDate,-1):calendarDate)
+   return
+  }
+  scroll.current?.scrollTo({top:Math.max(0,(minute-settings.GRID_OPEN_MIN-60)*pxPerMinute),behavior:'smooth'})
+ }
  useEffect(()=>{if(!draft?.kind)return;let alive=true;const timer=setTimeout(()=>api('quote',{id:draft.id,date:draft.date,kind:draft.kind,duration:Number(draft.duration),teacherId:draft.teacherId,lesson:{...draft.lesson,...Object.fromEntries(['gross','teacherPay','winAmount'].filter(k=>draft.lesson[k]!==''&&draft.lesson[k]!=null).map(k=>[k,parseMoneyInput(draft.lesson[k])]))}}).then(r=>{if(!alive)return;setQuote(r);if(draft.kind==='RESERVA'&&!draft.priceDirty){const suggested=r.transfer;setDraft(d=>d&&({...d,price:moneyInputValue(suggested)}))}}).catch(e=>alive&&setQuote({error:e.message})),180);return()=>{alive=false;clearTimeout(timer)}},[draft?.date,draft?.kind,draft?.duration,draft?.teacherId,draft?.priceMethod,draft?.priceDirty,JSON.stringify(draft?.lesson)])
  function clearEditor(){setSlotConflict(null);setPriorPaymentOpen(false);setAttendance(null);setDraft(null);setDetail(null);setPayment(null);setOperation(null);setReason('');setAudit(null);setMove(null);setError('')}
  function close(){if(!locked&&!actionLock.isActive())clearEditor()}
@@ -135,17 +159,94 @@ export default function Calendario(){
  function rejectedMove(message,conflict){setSlotConflict(conflict||null);fail(new Error(message))}
  const uncertainControls=uncertain&&<CalendarReveal as="div" className="m05-warning" focus={!error}><p>No se recibió la confirmación. Conservamos la misma solicitud.</p><button type="button" onClick={()=>checkResult()} disabled={busy}>Consultar resultado</button><button type="button" className="secundario" onClick={()=>checkResult(true)} disabled={busy}>Reintentar la misma solicitud</button></CalendarReveal>
  const updateDraft=(k,v)=>setDraft(d=>({...d,[k]:v})),updateLesson=(k,v)=>setDraft(d=>({...d,lesson:{...d.lesson,[k]:v}}))
- return <main className="cal m05"><div className="m05-heading"><div><p className="m05-eyebrow">WIN · OPERACIÓN DEL CLUB</p><h1>Calendario</h1></div><div className="m05-toolbar"><button className="secundario" onClick={()=>setHistory(true)}>Historial del calendario</button><a className="m05-link" href={location.hash.startsWith('#/demo')?'#/demo/caja':'#/'}>Ir a Caja</a>{user?.role==='ADMIN'&&<button className="secundario" onClick={()=>setSchedules(true)}>Horarios de recepción</button>}</div></div>
- <div aria-live="polite">{error&&!modal&&<CalendarReveal watch={error} className="error" role="alert">{error}</CalendarReveal>}{success&&!modal&&<CalendarReveal watch={success} className="aviso" role="status">{success}</CalendarReveal>}{!modal&&mode!=='waitlist'&&conflictReview}{!modal&&uncertainControls}</div>
- <nav className="m05-tabs" aria-label="Vistas del calendario">{[['day','Día'],['week','Semana'],['abonos','Sólo abonos'],['customers','Clientes'],['waitlist','Lista de espera']].map(([id,l])=><button key={id} className="secundario" aria-pressed={mode===id} disabled={locked} onClick={()=>{setSeriesFocus(null);setMode(id)}}>{l}</button>)}</nav>
- {['day','week'].includes(mode)&&<section className="tarjeta wide m05-agenda"><div className="m05-toolbar"><button className="secundario" aria-label="Período anterior" disabled={locked} onClick={()=>go(addDays(date,mode==='day'?-1:-7))}>Anterior</button><label className="m05-date">Fecha<input type="date" value={date} onChange={e=>e.target.value&&go(e.target.value)}/></label><button className="secundario" aria-label="Período siguiente" disabled={locked} onClick={()=>go(addDays(date,mode==='day'?1:7))}>Siguiente</button><button className="secundario" onClick={()=>go(today())} disabled={locked}>Hoy</button>{mode==='day'&&<button className="secundario" onClick={()=>{const n=currentPosition(date);if(n!=null)scroll.current?.scrollTo({top:Math.max(0,(n-settings.GRID_OPEN_MIN-60)*PX),behavior:'smooth'});else go(today())}}>Hora actual</button>}<button className="secundario" disabled={locked} onClick={()=>setRefresh(v=>v+1)}>Actualizar</button></div>
- <div className="m05-heading"><div><h2>{mode==='day'?longDate(date):longDate(start)+' al '+longDate(end)}</h2><p>{loading?'Cargando agenda…':active.length+' actividades programadas o realizadas'} · Hora de Buenos Aires</p></div>{writable&&<div className="m05-toolbar"><button disabled={locked||loading} onClick={()=>create('C4',label(settings.GRID_OPEN_MIN),date,false,'RESERVA')}>Crear reserva</button><button className="secundario" disabled={locked||loading} onClick={()=>create('C4',label(settings.GRID_OPEN_MIN),date,false,'CLASE')}>Crear clase</button><button className="secundario" disabled={locked||loading} onClick={()=>setEvents({create:true,date})}>Crear evento</button><button className="secundario" disabled={locked||loading} onClick={()=>setEvents({})}>Eventos</button></div>}</div>
- <div className="m05-legend"><span className="RESERVA">Reserva</span><span className="ABONO">Abono</span><span className="CLASE">Clase</span><span className="EVENTO">Evento</span><span className="BLOQUEO">Bloqueo</span></div>
- <div className="m05-payment-legend" aria-label="Estado de cobro de reservas y abonos"><span>Cobros de reservas y abonos:</span>{["PAID","PARTIAL","PENDING"].map(paymentStatus=><span key={paymentStatus}><BookingPaymentBadge booking={{kind:"RESERVA",paymentStatus}}/>{paymentLabel[paymentStatus]}</span>)}</div>
- {mode==='day'?<DayGrid date={date} rows={visibleRows} settings={settings} moveSettings={moveSettings} allowMove={Boolean(writable)} onMove={saveMove} onReject={rejectedMove} now={now} onCreate={(c,t)=>create(c,t)} onOpen={open} disabled={locked||loading||Boolean(move)} scrollRef={scroll}/>:<WeekGrid start={start} rows={visibleRows} settings={settings} moveSettings={moveSettings} allowMove={Boolean(writable)} onMove={saveMove} onReject={rejectedMove} onlyAbonos={mode==='abonos'} now={now} onCreate={create} onOpen={open} disabled={locked||loading||Boolean(move)}/>}
- <p className="m05-drag-hint">Arrastrá una reserva o clase para cambiarla de lugar. En pantalla táctil o con teclado, abrí su detalle y elegí «Mover actividad».</p>
- <p className="m05-help">Las actividades programadas reservan horario. Sólo las confirmadas alimentan los reportes de actividad. Los cobros conservan la fecha y caja en que se reciben.</p>
- {mode==='day'&&visibleRows.some(b=>b.status==='CANCELLED')&&<details><summary>Actividades canceladas de la jornada</summary>{visibleRows.filter(b=>b.status==='CANCELLED').map(b=><button className="secundario" key={b.id} onClick={()=>open(b)}>{b.start} · {b.court} · {b.name}{b.kind==='ABONO'?' · Fecha de abono liberada':''}</button>)}</details>}
+ return <main ref={page} className={'cal m05'+(expanded?' m05--expanded':'')} data-agenda-view={agendaView||undefined} data-density={density}>
+ <header className="m05-calendar-header">
+  <h1>Calendario</h1>
+  <nav className="m05-tabs" aria-label="Vistas del calendario">
+   {[['day','Día'],['week','Semana'],['abonos','Sólo abonos'],['customers','Clientes'],['waitlist','Lista de espera']].map(([id,text])=>
+    <button key={id} type="button" className="secundario" aria-pressed={mode===id} disabled={locked}
+     onClick={()=>{setSeriesFocus(null);setMode(id)}}>{text}</button>)}
+  </nav>
+  <div className="m05-calendar-tools">
+   <details className="m05-popover">
+    <summary>Más</summary>
+    <div className="m05-popover-panel" onClick={event=>{
+     if(!event.target.closest('button,a'))return
+     const menu=event.currentTarget.parentElement
+     menu.open=false
+     menu.querySelector('summary').focus()
+    }}>
+     <a href={location.hash.startsWith('#/demo')?'#/demo/caja':'#/'}>Ir a Caja</a>
+     <button type="button" onClick={()=>setHistory(true)}>Historial del calendario</button>
+     {user?.role==='ADMIN'&&<button type="button" onClick={()=>setSchedules(true)}>Horarios de recepción</button>}
+    </div>
+   </details>
+   <button type="button" className="secundario" aria-pressed={expanded} onClick={toggleFullscreen}>
+    {expanded?'Salir de pantalla completa':'Pantalla completa'}
+   </button>
+  </div>
+ </header>
+
+ <div className="m05-agenda-notices" aria-live="polite">
+  {error&&!modal&&<CalendarReveal watch={error} className="error" role="alert">{error}</CalendarReveal>}
+  {success&&!modal&&<CalendarReveal watch={success} className="aviso" role="status">{success}</CalendarReveal>}
+  {!modal&&mode!=='waitlist'&&conflictReview}{!modal&&uncertainControls}
+ </div>
+
+ {agendaView&&<section className="tarjeta wide m05-agenda" aria-labelledby="m05-agenda-title">
+  <div className="m05-agenda-controls">
+   <div className="m05-agenda-date">
+    <h2 id="m05-agenda-title">{mode==='day'?longDate(date):longDate(start)+' al '+longDate(end)}</h2>
+    <span role="status">{loading?'Cargando agenda…':active.length+(active.length===1?' actividad':' actividades')} · Buenos Aires</span>
+   </div>
+   <div className="m05-date-controls" role="group" aria-label="Navegación por fecha">
+    <button type="button" className="secundario m05-arrow" aria-label="Período anterior" disabled={locked} onClick={()=>go(addDays(date,mode==='day'?-1:-7))}>‹</button>
+    <input className="m05-date-input" type="date" aria-label="Fecha" value={date} disabled={locked} onChange={e=>e.target.value&&go(e.target.value)}/>
+    <button type="button" className="secundario m05-arrow" aria-label="Período siguiente" disabled={locked} onClick={()=>go(addDays(date,mode==='day'?1:7))}>›</button>
+    <button type="button" className="secundario" disabled={locked} onClick={()=>go(today())}>Hoy</button>
+    {mode==='day'&&<button type="button" className="secundario" aria-label="Hora actual" disabled={locked} onClick={goToCurrentTime}>Ahora</button>}
+   </div>
+   <div className="m05-agenda-actions">
+    <button type="button" className="secundario m05-refresh" aria-label="Actualizar" title="Actualizar" disabled={locked} onClick={()=>setRefresh(v=>v+1)}>↻</button>
+    {writable&&<>
+     <button type="button" className="secundario" disabled={locked||loading} onClick={()=>setEvents({})}>Eventos</button>
+     <button type="button" className="secundario" disabled={locked||loading} onClick={()=>setEvents({create:true,date})}>Crear evento</button>
+     <button type="button" className="secundario" disabled={locked||loading} onClick={()=>create('C4',label(settings.GRID_OPEN_MIN),date,false,'CLASE')}>Crear clase</button>
+     <button type="button" disabled={locked||loading} onClick={()=>create('C4',label(settings.GRID_OPEN_MIN),date,false,'RESERVA')}>Crear reserva</button>
+    </>}
+   </div>
+  </div>
+
+  <div className="m05-agenda-key">
+   <div className="m05-legend" aria-label="Tipos de actividad">
+    {activityLegend.map(([kind,text])=><span key={kind} className={kind}>{text}</span>)}
+   </div>
+   <div className="m05-agenda-options">
+    <div className="m05-density" role="group" aria-label="Densidad de la grilla">
+     <button type="button" className="secundario" aria-pressed={density==='normal'} onClick={()=>changeDensity('normal')}>Normal</button>
+     <button type="button" className="secundario" aria-pressed={density==='compact'} onClick={()=>changeDensity('compact')}>Compacta</button>
+    </div>
+    <details className="m05-popover">
+     <summary>Ayuda</summary>
+     <div className="m05-popover-panel m05-agenda-help">
+      <strong>Cobros de reservas y abonos</strong>
+      <div className="m05-payment-legend">
+       {['PAID','PARTIAL','PENDING','UNKNOWN'].map(paymentStatus=><span key={paymentStatus}><BookingPaymentBadge booking={{kind:'RESERVA',paymentStatus}}/>{paymentLabel[paymentStatus]||'Sin información'}</span>)}
+      </div>
+      <p>El aviso «!» indica alumnos por identificar. La rendición corresponde a la jornada del profesor.</p>
+      {writable&&<p>Arrastrá una actividad para moverla. Con el teclado o en pantalla táctil, abrí su detalle y elegí «Mover actividad».</p>}
+     </div>
+    </details>
+   </div>
+  </div>
+
+  <CalendarGrid key={mode} date={start} weekly={mode==='week'} rows={visibleRows} settings={settings} moveSettings={moveSettings}
+   allowMove={Boolean(writable)} onMove={saveMove} onReject={rejectedMove} now={now} onCreate={create}
+   onOpen={open} disabled={locked||loading||Boolean(move)} scrollRef={scroll} pxPerMinute={pxPerMinute}/>
+  {mode==='day'&&visibleRows.some(b=>b.status==='CANCELLED')&&<details className="m05-cancelled">
+   <summary>Actividades canceladas de la jornada</summary>
+   {visibleRows.filter(b=>b.status==='CANCELLED').map(b=><button className="secundario" key={b.id} onClick={()=>open(b)}>{b.start} · {b.court} · {b.name}{b.kind==='ABONO'?' · Fecha de abono liberada':''}</button>)}
+  </details>}
  </section>}
  {mode==='abonos'&&<AbonosDesk user={user} canWrite={Boolean(writable)&&!locked} refresh={refresh} initialEnding={seriesFocus} onChanged={()=>setRefresh(v=>v+1)} onOccurrence={open}/>}
  {mode==='customers'&&<Customers write={write} busy={locked} refresh={refresh} error={error}/>}
@@ -155,7 +256,27 @@ export default function Calendario(){
  {draft.kind==='RESERVA'?<><CalendarReveal as="h3">{draft.sourceAbono?'Fecha de abono':draft.recurring?'Abono fijo':'Reserva regular'}</CalendarReveal>{!draft.id&&<div className="win-field"><span>Modalidad</span><div className="win-choices" role="group" aria-label="Modalidad"><button type="button" aria-pressed={!draft.recurring} onClick={()=>updateDraft('recurring',false)}>Reserva regular</button><button type="button" aria-pressed={Boolean(draft.recurring)} onClick={()=>updateDraft('recurring',true)}>Abono fijo semanal</button></div></div>}<ClientPicker required value={draft} onChange={setDraft}/><div className="m05-form-grid"><label data-field="price">{draft.pricePolicy==='SPECIAL'?'Precio acordado ($)':'Precio base ($)'}<MoneyInput inputMode="decimal" required readOnly={draft.pricePolicy!=='SPECIAL'} value={draft.price} onChange={e=>setDraft(d=>({...d,price:e.target.value,priceDirty:true}))}/></label></div><p className="m05-help">El medio se elige al cobrar. Tarifa vigente: efectivo {money(quote?.cash)} · transferencia {money(quote?.transfer)}. El descuento se aplica sólo a lo pagado en efectivo.</p>{writable&&<><label className="m05-check"><input type="checkbox" checked={draft.pricePolicy==='SPECIAL'} onChange={e=>setDraft(d=>({...d,pricePolicy:e.target.checked?'SPECIAL':'STANDARD',price:e.target.checked?d.price:moneyInputValue(quote?.transfer),priceDirty:e.target.checked}))}/>Usar precio acordado</label><label>Observación del precio acordado (opcional)<input maxLength={400}  value={draft.priceReason} onChange={e=>updateDraft('priceReason',e.target.value)}/></label></>}{draft.recurring&&<p className="m05-warning">Se reserva este día, hora y cancha cada semana. Cada fecha conserva sus pagos. La modalidad habitual es adelantar la semana siguiente.</p>}</>:<><CalendarReveal as="h3">Programar clase</CalendarReveal>{draft.id&&draft.lesson?.fixedSeriesId&&draft.performed!==true&&Date.parse(draft.date+'T'+draft.start+':00-03:00')>now.getTime()&&<label>Aplicar cambios<select value={draft.applyFuture?'future':'one'} onChange={e=>updateDraft('applyFuture',e.target.value==='future')}><option value="future">Esta fecha y las próximas · alumnos y observaciones</option><option value="one">Sólo esta fecha · ausencia o cambio puntual</option></select><small>Para cambiar profesor, cancha u horario, elegí sólo esta fecha.</small></label>}{!draft.id&&<><label className="m05-check"><input type="checkbox" checked={draft.date>=today()&&Boolean(draft.repeatClass)} disabled={draft.date<today()} onChange={e=>updateDraft('repeatClass',e.target.checked)}/>Repetir esta clase semanalmente</label>{draft.date<today()&&<p className="m05-help" role="status">Esta fecha es anterior a hoy. Se cargará sólo esta clase; para repetirla semanalmente, elegí hoy o una fecha futura.</p>}{draft.date>=today()&&draft.repeatClass&&<p className="m05-help">Clase fija semanal sin vencimiento. Se repite en este día, horario y cancha hasta que elijas «Cancelar futuras» desde una de sus fechas.</p>}</>}<div className="m05-form-grid"><label data-field="teacher">Profesor<select aria-label="Profesor" required value={draft.teacherId} onChange={e=>updateDraft('teacherId',e.target.value)}><option value="">Seleccionar profesor</option>{(view.context?.coaches||[]).filter(c=>c.active||c.id===draft.teacherId).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Alumnos {draft.performed?'que asistieron':'previstos'}<select value={draft.lesson.participants} onChange={e=>updateLesson('participants',Number(e.target.value))}>{[1,2,3,4].map(n=><option key={n} value={n}>{n}</option>)}</select></label><label>Tipo de clase<select value={draft.lesson.classKind} onChange={e=>updateLesson('classKind',e.target.value)}><option value="TRADICIONAL">Tradicional</option><option value="PARTIDO">Clase-partido</option></select></label></div>{draft.lesson.classKind==='PARTIDO'?<label>Importe correspondiente a WIN ($)<MoneyInput inputMode="decimal" required value={draft.lesson.winAmount||''} onChange={e=>updateLesson('winAmount',e.target.value)}/></label>:<><label className="m05-check"><input type="checkbox" checked={Boolean(draft.lesson.exception)} onChange={e=>updateLesson('exception',e.target.checked)}/>Excepción, descuento, empleado o cortesía</label>{draft.lesson.exception&&<><div className="m05-form-grid"><label>Total real cobrado a alumnos ($)<MoneyInput inputMode="decimal" required value={draft.lesson.gross??''} onChange={e=>updateLesson('gross',e.target.value)}/></label><label>Remuneración acordada al profesor ($)<MoneyInput inputMode="decimal" required value={draft.lesson.teacherPay??''} onChange={e=>updateLesson('teacherPay',e.target.value)}/></label></div><label>Motivo de la excepción<input maxLength={400} required minLength={5} value={draft.lesson.exceptionReason||''} onChange={e=>updateLesson('exceptionReason',e.target.value)}/></label></>}</>}{quote?.error?<p className="m05-warning">{quote.error}</p>:<p>Estimación · Bruto {money(quote?.gross)} · Profesor {money(quote?.teacherPay)} · Neto WIN {money(quote?.winNet)}</p>}<p className="m05-help">Programar no genera ingresos ni devenga actividad. La clase se confirma al dictarse; el dinero ingresa cuando el profesor rinde.</p><details><summary>Participantes opcionales ({draft.participants.length})</summary>{draft.participants.map((p,i)=><div key={i}><ClientPicker label={'Alumno '+(i+1)} value={p} onChange={v=>updateDraft('participants',draft.participants.map((old,j)=>i===j?v:old))}/><button type="button" className="secundario" onClick={()=>updateDraft('participants',draft.participants.filter((_,j)=>j!==i))}>Quitar alumno</button></div>)}<button type="button" className="secundario" disabled={draft.participants.length>=4} onClick={()=>setDraft(d=>({...d,participants:[...d.participants,{customerName:'',phone:''}],lesson:{...d.lesson,participants:Math.max(Number(d.lesson.participants),d.participants.length+1)}}))}>Agregar participante</button></details></>}
  <label>Observaciones<textarea maxLength={400} value={draft.note} onChange={e=>updateDraft('note',e.target.value)}/></label></fieldset></ValidatedForm>}</Modal>}
  {correcting&&<ClassCorrection operationId={correcting} onClose={()=>setCorrecting(null)} onChanged={()=>{setDetail(null);setRefresh(v=>v+1)}}/>}
- {detail&&<Modal titulo={(kindLabel[detail.kind]||detail.kind)+' · '+detail.court} onCerrar={close} busy={busy||barBusy} closeDisabled={Boolean(uncertain)} footer={<><button type="button" className="secundario" disabled={locked} onClick={close}>Cancelar</button>{writable&&!detail.readOnly&&detail.status!=='CANCELLED'&&!priorPaymentOpen&&<button type="button" disabled={locked||Boolean(payment)||Boolean(operation)} onClick={saveAttendance}>{busy?'Guardando…':'Guardar y cerrar'}</button>}</>}>{error?<CalendarReveal watch={error} className="error" role="alert">{error}</CalendarReveal>:success&&<CalendarReveal watch={success} className="aviso" role="status">{success}</CalendarReveal>}{isReservation(detail)&&conflictReview}{uncertainControls}<h3>{detail.name}</h3><p>{longDate(detail.date)} · {detail.start}–{detail.end} · {detail.duration} minutos</p><p><strong>{stateLabel(detail)}</strong>{detail.phone?' · '+detail.phone:''}</p>{detail.note&&<p>{detail.note}</p>}{detail.cancelReason&&<p>Motivo: {detail.cancelReason}</p>}
+ {detail&&<Modal titulo={(isMatchClass(detail)?'Clase-partido':kindLabel[detail.kind]||detail.kind)+' · '+detail.court} onCerrar={close} busy={busy||barBusy} closeDisabled={Boolean(uncertain)} footer={<><button type="button" className="secundario" disabled={locked} onClick={close}>Cancelar</button>{writable&&!detail.readOnly&&detail.status!=='CANCELLED'&&!priorPaymentOpen&&<button type="button" disabled={locked||Boolean(payment)||Boolean(operation)} onClick={saveAttendance}>{busy?'Guardando…':'Guardar y cerrar'}</button>}</>}>{error?<CalendarReveal watch={error} className="error" role="alert">{error}</CalendarReveal>:success&&<CalendarReveal watch={success} className="aviso" role="status">{success}</CalendarReveal>}{isReservation(detail)&&conflictReview}{uncertainControls}<h3>{detail.displayName||detail.name}</h3>
+ <p>{longDate(detail.date)} · {detail.start}–{detail.end} · {detail.duration} minutos</p>
+ <p className="m05-detail-status">
+  <strong>{stateLabel(detail)}</strong>{isMatchClass(detail)&&<span className="m05-match-label">Partido</span>}
+  <BookingPaymentBadge booking={detail}/>
+  <ClassSettlementBadge booking={{...detail,classSettlement:view.rows.find(r=>r.id===detail.id)?.classSettlement}}/>
+ </p>
+ <details className="m05-detail" onToggle={revealCalendarDetails}>
+  <summary>Datos de la actividad</summary>
+  {detail.displayName&&detail.name!==detail.displayName&&<p>{detail.name}</p>}
+  {detail.phone&&<p>Teléfono {detail.phone}</p>}
+  {detail.note&&<p>{detail.note}</p>}
+  {detail.cancelReason&&<p>Motivo de cancelación: {detail.cancelReason}</p>}
+  <ReceiptBadge booking={detail}/>
+  {detail.kind==='CLASE'&&<>
+   <p>{detail.lesson?.participants} alumnos · {isMatchClass(detail)?'Clase-partido':'Tradicional'}</p>
+   <ClassParticipantsBadge booking={detail}/>
+   {detail.participants?.length>0&&<ul>{detail.participants.map(participant=><li key={participant.id}>{participant.name}</li>)}</ul>}
+   <p>{detail.status==='PERFORMED'?'Actividad registrada':'Valor estimado'} · Bruto {money(detail.economics?.gross)} · Profesor {money(detail.economics?.teacherPay)} · Neto WIN {money(detail.economics?.winNet)}</p>
+  </>}
+ </details>
  {['RESERVA','ABONO'].includes(detail.kind)&&<div className="m05-totals"><div><span>Precio final aplicado</span><strong>{money(detail.price)}</strong></div><div><span>Aplicado desde cobros en WIN</span><strong>{money(paidInWin(detail))}</strong></div><div><span>Saldo pendiente</span><strong>{money(detail.balance??Math.max(0,Number(detail.price)-Number(detail.paid)))}</strong></div><p>{paymentLabel[detail.paymentStatus]||'Pendiente'}</p>{detail.pricing&&<p>Base {money(detail.pricing.base)} · Descuento por efectivo {money(detail.pricing.discount)}{detail.pricing.mode==='SPECIAL'?' · Precio acordado':''}</p>}</div>}
  {detail.priorPayment&&<section className="m05-detail" aria-label="Pago anterior a WIN">
   <h3>Pagado anteriormente</h3>
@@ -166,7 +287,7 @@ export default function Calendario(){
  </section>}
  {writable&&!detail.readOnly&&['RESERVA','ABONO'].includes(detail.kind)&&<div className="m05-detail"><PaymentAdjustments bookingId={detail.id} disabled={locked} onChanged={d=>{if(d.booking)setDetail(d.booking);setAttendance(null);setRefresh(v=>v+1);setSuccess('Pago actualizado.')}}/></div>}
  {detail.payments?.some(p=>p.receipt)&&<div className="m05-detail"><strong>Comprobantes al grupo</strong>{detail.payments.filter(p=>p.receipt&&!p.voided).map(p=><ReceiptSharing key={p.id} receipt={p.receipt} amount={p.amount}/>)}</div>}
- {detail.kind==='CLASE'&&<div className="m05-detail"><ClassSettlementBadge booking={{...detail,classSettlement:view.rows.find(r=>r.id===detail.id)?.classSettlement}}/><p>Elegí «Dictada» si la clase se realizó y tocá «Guardar y cerrar». Para corregir un error, elegí «Programada / No dictada» y guardá. Los cobros del profesor se conservan.</p><p>{detail.lesson?.participants} alumnos · {detail.lesson?.classKind==='PARTIDO'?'Clase-partido':'Tradicional'}</p><p>{detail.status==='PERFORMED'?'Actividad registrada':'Valor estimado'} · Bruto {money(detail.economics?.gross)} · Profesor {money(detail.economics?.teacherPay)} · Neto WIN {money(detail.economics?.winNet)}</p><small>El dinero efectivamente rendido se consulta en Caja y Academia.</small></div>}
+ {detail.kind==='CLASE'&&writable&&!detail.readOnly&&detail.status!=='CANCELLED'&&<p className="m05-help">Elegí «Dictada» si la clase se realizó y guardá el cambio. Los cobros del profesor se conservan.</p>}
  {writable&&canMoveBooking(detail,now)&&<button type="button" className="secundario" disabled={locked} onClick={()=>requestMove(detail)}>Mover actividad</button>}
  {writable&&detail.readOnly&&detail.kind==='CLASE'&&detail.id.startsWith('op:')&&<button type="button" disabled={locked} onClick={()=>setCorrecting(detail.id.split(':')[1])}>Editar clase</button>}
  {writable&&!detail.readOnly&&detail.status!=='CANCELLED'&&<div className="m05-toolbar"><button className="secundario" disabled={locked} onClick={()=>edit(detail)}>Editar actividad</button>{['RESERVA','ABONO'].includes(detail.kind)&&detail.paymentStatus!=='PAID'&&canCollect&&<button disabled={locked||!shift} onClick={startPayment}>Registrar cobro</button>}{['ADMIN','RECEPTION'].includes(user?.role)&&detail.canRecognizePriorPayment&&!priorPaymentOpen&&<button type="button" className="secundario" disabled={locked} onClick={startPriorPayment}>Pagado anteriormente</button>}{['RESERVA','ABONO','CLASE'].includes(detail.kind)&&<div className="m05-detail"><div className="win-choices" role="group" aria-label="Estado de la actividad"><button type="button" className="secundario" disabled={locked} aria-pressed={(attendance||detail.status)==='SCHEDULED'} onClick={()=>setAttendance('SCHEDULED')}>{detail.kind==='CLASE'?'Programada / No dictada':'Programada / No jugado'}</button><button type="button" className="secundario" disabled={locked||Date.parse(detail.startsAt)>now.getTime()} aria-pressed={(attendance||detail.status)==='PERFORMED'} onClick={()=>setAttendance('PERFORMED')}>{detail.kind==='CLASE'?'Dictada':'Jugado'}</button></div>{attendance!==null&&attendance!==detail.status&&<p role="status">Cambio sin guardar. Tocá «Guardar y cerrar» para aplicarlo; la X o «Cancelar» lo descartan.</p>}</div>}{detail.status==='SCHEDULED'&&Date.parse(detail.startsAt)>now.getTime()&&['RESERVA','ABONO','CLASE'].includes(detail.kind)&&<small role="status">Podés confirmar {detail.kind==='CLASE'?'la clase dictada':'el partido jugado'} desde el inicio, a las {detail.start} (hora de Buenos Aires).</small>}{detail.status==='SCHEDULED'&&<button className="secundario" disabled={locked} onClick={()=>{setAttendance(null);setOperation('cancel');setPayment(null);setPriorPaymentOpen(false)}}>Cancelar actividad</button>}{detail.lesson?.fixedSeriesId&&detail.status==='SCHEDULED'&&Date.parse(detail.startsAt)>now.getTime()&&<button className="secundario" disabled={locked} onClick={()=>{setAttendance(null);setOperation('class.series.end');setPayment(null);setPriorPaymentOpen(false)}}>Cancelar futuras</button>}{detail.kind==='ABONO'&&detail.status==='SCHEDULED'&&<>{!detail.priorPayment&&<button className="secundario" disabled={locked} onClick={()=>{setAttendance(null);setOperation('skip');setPayment(null);setPriorPaymentOpen(false)}}>Saltar semana</button>}<button className="secundario" disabled={locked} onClick={reviewAbonoEnding}>Baja definitiva del abono</button></>}</div>}

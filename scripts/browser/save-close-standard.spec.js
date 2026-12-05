@@ -185,11 +185,14 @@ test('Clientes: error conserva ficha; guardar cierra y actualiza la lista',async
 
 test('Horarios de Recepción: guardar cierra y la reapertura muestra el horario',async({page})=>{
  await boot(page)
+ const more=page.getByText('Más',{exact:true})
+ await more.click()
  await page.getByRole('button',{name:'Horarios de recepción',exact:true}).click()
  const editor=page.getByRole('dialog',{name:'Horarios de recepción',exact:true})
  await editor.getByRole('combobox').first().selectOption({label:'Recepción demo'})
  await editor.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
  await expect(editor).toHaveCount(0)
+ await more.click()
  await page.getByRole('button',{name:'Horarios de recepción',exact:true}).click()
  await expect(editor).toContainText('09:00–17:00')
 })
