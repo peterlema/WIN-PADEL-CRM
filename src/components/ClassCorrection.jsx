@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {createPortal} from 'react-dom'
 import {callApi} from '../api.js'
 import {formatMoney,moneyInputValue,parseMoneyInput} from '../money.js'
 import Modal from './Modal.jsx'
@@ -19,8 +20,8 @@ export default function ClassCorrection({operationId,onClose,onChanged}){
  async function save(payload){if(saving.current)return;saving.current=true;setBusy(true);setError('')
   try{await callApi('ops.class.correct',payload);finish()}catch(e){setError(e.message);if(e.network)setUncertain(payload)}finally{saving.current=false;setBusy(false)}
  }
- return <Modal titulo="Editar clase anterior" onCerrar={()=>!locked&&onClose()} footer={<><button type="button" className="secundario" disabled={locked} onClick={onClose}>Cancelar</button><button type="submit" form="class-correction" disabled={locked||!record||!quote||!!quote.error}>{busy?'Guardando…':'Guardar y cerrar'}</button></>}>
-  {record&&lesson?<form id="class-correction" onSubmit={e=>{e.preventDefault();save({requestId:request.current,operationId,revision:record.revision,lesson:numeric(),reason})}}>
+ return createPortal(<Modal titulo="Editar clase anterior" onCerrar={()=>!locked&&onClose()} footer={<><button type="button" className="secundario" disabled={locked} onClick={onClose}>Cancelar</button><button type="submit" form="class-correction" disabled={locked||!record||!quote||!!quote.error}>{busy?'Guardando…':'Guardar y cerrar'}</button></>}>
+  {record&&lesson?<form id="class-correction" className="win-rec-form" onSubmit={e=>{e.preventDefault();e.stopPropagation();save({requestId:request.current,operationId,revision:record.revision,lesson:numeric(),reason})}}>
    <p>{record.teacher} · {record.date.split('-').reverse().join('/')} · {record.start?.slice(0,5)} · {record.courts.join(', ')}</p>
    <fieldset disabled={locked}><label>Alumnos que asistieron<select value={lesson.participants} onChange={e=>setLesson(l=>({...l,participants:Number(e.target.value)}))}>{[1,2,3,4].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
     {lesson.classKind==='PARTIDO'?<label>Importe correspondiente a WIN ($)<MoneyInput required value={lesson.winAmount} onChange={e=>setLesson(l=>({...l,winAmount:e.target.value}))}/></label>:<>
@@ -34,5 +35,5 @@ export default function ClassCorrection({operationId,onClose,onChanged}){
   </form>:!error&&<p role="status">Consultando clase…</p>}
   {error&&<p className="error" role="alert">{error}</p>}
   {uncertain&&<button type="button" disabled={busy} onClick={()=>save(uncertain)}>Comprobar guardado y reintentar sin duplicar</button>}
- </Modal>
+ </Modal>,document.body)
 }

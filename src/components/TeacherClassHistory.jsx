@@ -21,7 +21,7 @@ export default function TeacherClassHistory({teacherId,teacherName,initialDate,o
  const [correcting,setCorrecting]=useState(null),[refresh,setRefresh]=useState(0)
  const [month,setMonth]=useState(initialDate.slice(0,7)),[report,setReport]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false)
  useEffect(()=>{
-  let alive=true;setReport(null);setError('')
+  let alive=true;setError('')
   if(!/^\d{4}-\d{2}$/.test(month))return
   const start=month+'-01',end=new Date(start+'T12:00:00Z');end.setUTCMonth(end.getUTCMonth()+1);end.setUTCDate(0)
   setLoading(true)
@@ -29,7 +29,7 @@ export default function TeacherClassHistory({teacherId,teacherName,initialDate,o
   return()=>{alive=false}
  },[teacherId,month,refresh])
  return <>{correcting&&<ClassCorrection operationId={correcting} onClose={()=>setCorrecting(null)} onChanged={()=>{setRefresh(v=>v+1);onChanged?.()}}/>}<Modal titulo={'Historial de clases · '+teacherName} onCerrar={onClose} footer={<button type="button" className="secundario" onClick={onClose}>Volver a la rendición</button>}>
-  <div className="settlement-history"><label>Mes del historial<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label>
+  <div className="settlement-history"><label>Mes del historial<input type="month" value={month} onChange={e=>{setReport(null);setMonth(e.target.value)}}/></label>
    <p>Clases confirmadas como dictadas, agrupadas por fecha de actividad. Abrí un día para revisar horarios, alumnos e importes y cuándo se rindieron.</p>
    <p className="win-rec-muted">Una clase programada todavía no genera deuda. Si falta una clase, revisá en Calendario que esté cargada y marcada como dictada.</p>
    {loading&&<p role="status">Consultando historial…</p>}{error&&<p role="alert" className="error">{error}</p>}{report&&<TeacherHistoryDays report={report} onEdit={setCorrecting}/>}
