@@ -7,7 +7,7 @@ export default function ReceiptNotice({notice,onChanged}){
   <div className="rec-notice-heading"><div><strong className="rec-client">{m.client||'Sin cliente identificado'}</strong><span>{m.activity||'Transferencia'}{time?' · Cobro '+time:''}</span></div><b>{m.amount!=null?formatMoney(m.amount):''}</b></div>
   <ActivityLine day={m.date} start={m.start} duration={m.duration} courts={m.courts}/>
   <div className="rec-notice-meta"><PaymentMethod cash={m.method==='CASH'?m.amount:0} transfer={m.method==='TRANSFER'?m.amount:0} mixed={m.mixed}/><small>Registró: {m.author||notice.author}</small></div>
-  {notice.receipt&&<ReceiptSharing receipt={notice.receipt} amount={m.amount} sentOnly onChanged={onChanged}/>}
+  {notice.receipt&&<ReceiptSharing receipt={notice.receipt} amount={m.amount} onChanged={onChanged}/>}
   {notice.resolvedAt&&<small>Resuelto · {notice.resolution}</small>}
  </article>
 }

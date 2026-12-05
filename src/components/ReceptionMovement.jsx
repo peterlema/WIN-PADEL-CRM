@@ -6,7 +6,7 @@ export function ActivityLine({day,start,duration,courts=[]}){
  if(!day&&!start&&!courts.length)return null
  const end=start&&duration?Number(start.slice(0,2))*60+Number(start.slice(3,5))+Number(duration):null
  const until=end==null?'':String(Math.floor(end/60)%24).padStart(2,'0')+':'+String(end%60).padStart(2,'0')+(end>=1440?' (+1 día)':'')
- return <span className="rec-activity-line">Actividad: {date(day)}{start?' · '+start.slice(0,5)+(until?'–'+until:''):''}{courts.length?' · '+courts.join(', '):''}</span>
+ return <span className="rec-activity-line">Actividad: {date(day)}{start?' · '+start.slice(0,5)+(until?'–'+until:''):''}{courts.length?' · '+courts.map(c=>/^C[1-4]$/.test(c)?'Cancha '+c.slice(1)+' ('+c+')':c).join(', '):''}</span>
 }
 export function PaymentMethod({cash,transfer,mixed,label}){
  const method=mixed||(Number(cash)!==0&&Number(transfer)!==0)?'mixed':Number(transfer)!==0?'transfer':Number(cash)!==0?'cash':'none'

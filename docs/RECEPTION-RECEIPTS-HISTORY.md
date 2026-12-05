@@ -12,10 +12,9 @@ No se versionan nombres ni identificadores de clientes reales.
 
 Se conserva `win_receipt_state` como lectura común y `win_receipt_mark` como
 escritura autorizada, con revisión vigente, solicitud idempotente, autor y fecha.
-Un trigger sincroniza metadatos y resuelve/reabre el único aviso del movimiento.
+Se reutiliza sin duplicar el sincronizador de avisos del PR #44. La migración adicional amplía el contexto visual y adapta los avisos a correcciones existentes.
 El control anterior de Recepción delega al mismo marcador sin exigir referencia.
-Las referencias anteriores completas siguen siendo evidencia; las parciales
-permanecen pendientes. Una marca explícita tiene prioridad sobre las referencias.
+La recuperación de una marca antigua requiere evidencia auditada de envío según #44; una referencia sola, incluso completa, no acredita envío. Las referencias parciales permanecen pendientes. Una marca explícita tiene prioridad sobre las referencias.
 Las correcciones existentes de medio o anulación ajustan la aplicabilidad del
 comprobante sin modificar su movimiento financiero original.
 
@@ -52,7 +51,8 @@ El servidor local está bloqueado por `listen EPERM`; usar el CI agregado.
   Sólo concilia avisos abiertos cuyo movimiento ya tiene marca explícita enviada.
   Conserva referencias/importes y la marca original; registra antes/después, fuente
   de evidencia y verifica hashes del movimiento y pago sin alteraciones. Repetible.
-- Corrección permanente: aplicar
+- Corrección permanente: integrar primero #44 y aplicar su migración
+  `20261205162126_win_receipt_notice_consistency.sql`; después aplicar
   `20261205162229_win_receipt_notice_history.sql` y publicar frontend. No requiere
   un nuevo contrato ni despliegue de win-api: el despacho existente acepta las
   mismas acciones y parámetros de consulta.
@@ -64,6 +64,6 @@ El servidor local está bloqueado por `listen EPERM`; usar el CI agregado.
   integrar. El acceso directo a conversaciones de Dirección Técnica falló; dejar
   la coordinación documentada en el PR. La candidata no está publicada.
 
-Recuperación: el rollback de frontend no modifica datos. Los cambios de estado
+Recuperación: el rollback de frontend no modifica datos. La reparación histórica ya concilió ocho avisos explícitamente enviados, con cero inconsistencias abiertas y hashes financieros idénticos. Los cambios de estado
 mantienen auditoría anterior/posterior y la marca original. No restaurar avisos
 obsoletos ni revertir transacciones financieras como rollback de esta mejora.

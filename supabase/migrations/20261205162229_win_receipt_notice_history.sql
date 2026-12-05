@@ -4,76 +4,7 @@ do $$ begin
   raise exception 'RECEIPT_HISTORY_BASE_CHANGED: coordinate the concurrent history change before applying';
  end if;
 end $$;
--- One existing receipt state for Calendar, History and Reception notices.
--- Only receipt metadata/notices/audit are written; financial rows stay untouched.
-create or replace function public.win_receipt_state(mid uuid) returns jsonb language sql stable set search_path='' as $$
- select jsonb_build_object('movementId',m.id,'sent',coalesce(s.sent,legacy.complete,false),
- 'marked',s.movement_id is not null or coalesce(legacy.complete,false),'revision',coalesce(s.revision,0),
- 'markedAt',s.updated_at,'markedBy',u.display_name)
- from public.win_cash_movements m
- left join lateral(select c.proposed_amount amount,c.proposed_method method from public.win_ops_corrections c
-  where c.movement_id=m.id and c.status='APPROVED' order by c.decided_at desc,c.created_at desc,c.id desc limit 1)c on true
- left join public.win_receipt_sharing s on s.movement_id=m.id
- left join win_auth.login_accounts u on u.id=s.updated_by
- left join lateral(select bool_and(r.verified) and sum(r.amount)>=coalesce(c.amount,m.amount_signed) complete from public.win_ops_receipts r where r.movement_id=m.id)legacy on true
- where m.id=mid and coalesce(c.method,m.payment_method)='TRANSFER' and coalesce(c.amount,m.amount_signed)>0 and m.reversal_of is null
- and not exists(select 1 from public.win_cash_movements rev where rev.reversal_of=m.id)
-$$;
-
-create or replace function public.win_receipt_notice_sync(mid uuid,actor uuid,create_pending boolean default true) returns void
-language plpgsql set search_path='' as $$
-declare state_ jsonb; sharing public.win_receipt_sharing; m public.win_cash_movements; before_ jsonb; after_ jsonb;
-begin
- perform pg_catalog.pg_advisory_xact_lock(438011,2);
- select * into m from public.win_cash_movements where id=mid;
- if not found then return;end if;
- select * into sharing from public.win_receipt_sharing where movement_id=mid;
- state_=public.win_receipt_state(mid);
- select jsonb_build_object('receipts',(select jsonb_agg(to_jsonb(r) order by reference) from public.win_ops_receipts r where movement_id=mid),
-  'notices',(select jsonb_agg(to_jsonb(n) order by id) from public.win_ops_notices n where source_type='RECEIPT' and source_id=mid::text)) into before_;
- if sharing.movement_id is not null then
-  update public.win_ops_receipts set verified=sharing.sent where movement_id=mid and verified is distinct from sharing.sent;
- end if;
- if state_ is null or (state_->>'sent')::boolean then
-  update public.win_ops_notices set resolved_by=coalesce(actor,sharing.updated_by,m.recorded_by),resolved_at=now(),
-   resolution=case when state_ is null then 'El movimiento ya no requiere comprobante de transferencia' else 'Comprobante enviado al grupo · estado sincronizado' end
-  where source_type='RECEIPT' and source_id=mid::text and resolved_at is null;
- elsif create_pending then
-  insert into public.win_ops_notices(source_type,source_id,message,actor_id)
-   values('RECEIPT',mid::text,'Comprobante de transferencia pendiente',coalesce(actor,m.recorded_by))
-  on conflict(source_type,source_id) do update set resolved_by=null,resolved_at=null,resolution=null
-   where win_ops_notices.resolved_at is not null;
- end if;
- select jsonb_build_object('receipts',(select jsonb_agg(to_jsonb(r) order by reference) from public.win_ops_receipts r where movement_id=mid),
-  'notices',(select jsonb_agg(to_jsonb(n) order by id) from public.win_ops_notices n where source_type='RECEIPT' and source_id=mid::text)) into after_;
- if before_ is distinct from after_ then
-  insert into public.win_cash_audit(actor_id,action,entity_type,entity_id,detail)
-   values(coalesce(actor,sharing.updated_by,m.recorded_by),'RECEIPT_NOTICE_SYNC','RECEIPT',mid::text,
-    jsonb_build_object('movementId',mid,'before',before_,'after',after_,'sharingRevision',sharing.revision,'automatic',true));
- end if;
-end $$;
-create or replace function public.win_receipt_notice_trigger() returns trigger language plpgsql set search_path='' as $$
-begin perform public.win_receipt_notice_sync(new.movement_id,new.updated_by);return new;end $$;
-create trigger win_receipt_notice_sync after insert or update on public.win_receipt_sharing
- for each row execute function public.win_receipt_notice_trigger();
--- Old entry points that register references continue to resolve the same notice.
-create or replace function public.win_receipt_legacy_trigger() returns trigger language plpgsql set search_path='' as $$
-begin
- if pg_trigger_depth()=1 and not exists(select 1 from public.win_receipt_sharing where movement_id=new.movement_id) and (public.win_receipt_state(new.movement_id)->>'sent')::boolean then
-  perform public.win_receipt_notice_sync(new.movement_id,null,false);
- end if;
- return new;
-end $$;
-create trigger win_receipt_legacy_sync after insert or update on public.win_ops_receipts
- for each row execute function public.win_receipt_legacy_trigger();
-create or replace function public.win_receipt_correction_trigger() returns trigger language plpgsql set search_path='' as $$
-begin if new.status='APPROVED' then perform public.win_receipt_notice_sync(new.movement_id,new.decided_by);end if;return new;end $$;
-create trigger win_receipt_correction_sync after insert or update on public.win_ops_corrections
- for each row execute function public.win_receipt_correction_trigger();
-
--- Read-only enrichment shared by notices and history. Mixed calendar receipts retain
--- their own cash movement IDs; each line explicitly identifies its part.
-create or replace function public.win_receipt_context(mid uuid) returns jsonb language sql stable set search_path='' as $$
+create or replace function public.win_reception_history_context(mid uuid) returns jsonb language sql stable set search_path='' as $$
  select jsonb_build_object('client',coalesce(nullif(b.customer_name,''),nullif(b.holder,''),nullif(shop.customer_name,''),coach.name,''),
  'activity',case when b.id is not null then case when b.source_abono_id is not null then 'Abono' when b.kind='CLASE' then 'Clase' else 'Reserva' end
   when shop.id is not null then 'Venta Shop' when o.type='RENDICION' then 'Rendición de profesor' else initcap(coalesce(o.type,m.kind)) end,
@@ -99,28 +30,28 @@ create or replace function public.win_receipt_context(mid uuid) returns jsonb la
  where m.id=mid
 $$;
 
--- Route the legacy notice button through the existing audited/idempotent marker.
-do $$ declare d text;old_ text;new_ text;begin
- select pg_get_functiondef('public.win_ops_control(text,jsonb)'::regprocedure) into d;
- old_:=substring(d from position(' elsif action_=''receipt'' then' in d) for position(' elsif action_=''review'' then' in d)-position(' elsif action_=''receipt'' then' in d));
- if old_ is null or old_='' or position('RECEIPT_INVALID' in old_)=0 then raise exception 'RECEIPT_CONTROL_BASE_CHANGED';end if;
- new_:=E' elsif action_=''receipt'' then\n  result=jsonb_build_object(''saved'',true,''receipt'',public.win_receipt_mark(p_token,jsonb_build_object(''requestId'',req,''movementId'',p->>''id'',''sent'',true,''revision'',(public.win_receipt_state((p->>''id'')::uuid)->>''revision'')::int)));\n';
- execute replace(d,old_,new_);
+
+-- Extend the single shared writer/synchronizer from PR #44. An existing correction
+-- to cash/void makes a transfer notice inapplicable; no financial row is changed.
+do $$ declare d text;begin
+ if to_regprocedure('public.win_receipt_sync_notice(uuid,uuid)') is null then raise exception 'RECEIPT_NOTICES_DEPENDENCY_REQUIRED';end if;
+ select pg_get_functiondef('public.win_receipt_sync_notice(uuid,uuid)'::regprocedure) into d;
+ if position('if state_ is null then return;end if;' in d)=0 then raise exception 'RECEIPT_SYNC_BASE_CHANGED';end if;
+ d=replace(d,'if state_ is null then return;end if;','');
+ d=replace(d,'if (state_->>''sent'')::boolean then','if state_ is null or (state_->>''sent'')::boolean then');
+ d=replace(d,'''Comprobante marcado como enviado''','case when state_ is null then ''El movimiento ya no requiere comprobante de transferencia'' else ''Comprobante marcado como enviado'' end');
+ execute d;
  select pg_get_functiondef('public.win_ops_overview(text)'::regprocedure) into d;
- old_:='''resolution'',n.resolution)';
- if position(old_ in d)=0 then raise exception 'RECEIPT_OVERVIEW_BASE_CHANGED';end if;
- execute replace(d,old_,'''resolution'',n.resolution,''receipt'',case when n.source_type=''RECEIPT'' then public.win_receipt_state(n.source_id::uuid) end,''movement'',case when n.source_type=''RECEIPT'' then public.win_receipt_context(n.source_id::uuid) end)');
+ if position('win_receipt_notice_context' in d)=0 then raise exception 'RECEIPT_OVERVIEW_DEPENDENCY_REQUIRED';end if;
+ d=replace(d,'''resolution'',n.resolution,','''resolution'',n.resolution,''receipt'',case when n.source_type=''RECEIPT'' then public.win_receipt_state(n.source_id::uuid) end,''movement'',case when n.source_type=''RECEIPT'' then public.win_reception_history_context(n.source_id::uuid) end,');
+ execute d;
 end $$;
-
--- Reconcile only existing receipt evidence. Explicit sharing=false wins over old
--- references, and partially backed legacy receipts remain pending. Repeat is safe.
-do $$ declare r record;begin
- for r in select distinct n.source_id::uuid mid from public.win_ops_notices n where n.source_type='RECEIPT'
- loop perform public.win_receipt_notice_sync(r.mid,null,false);end loop;
-end $$;
-revoke all on function public.win_receipt_notice_sync(uuid,uuid,boolean),public.win_receipt_notice_trigger(),public.win_receipt_legacy_trigger(),public.win_receipt_correction_trigger(),public.win_receipt_context(uuid) from public,anon,authenticated;
-grant execute on function public.win_receipt_notice_sync(uuid,uuid,boolean),public.win_receipt_notice_trigger(),public.win_receipt_legacy_trigger(),public.win_receipt_correction_trigger(),public.win_receipt_context(uuid) to service_role;
-
+create or replace function public.win_receipt_correction_trigger() returns trigger language plpgsql set search_path='' as $$
+begin if new.status='APPROVED' then perform public.win_receipt_sync_notice(new.movement_id,new.decided_by);end if;return new;end $$;
+create trigger win_receipt_correction_sync after insert or update on public.win_ops_corrections
+ for each row execute function public.win_receipt_correction_trigger();
+revoke all on function public.win_reception_history_context(uuid),public.win_receipt_correction_trigger() from public,anon,authenticated;
+grant execute on function public.win_reception_history_context(uuid),public.win_receipt_correction_trigger() to service_role;
 -- Reception history displays the approved adjustment while keeping the original movement ID.
 CREATE OR REPLACE FUNCTION public.win_ops_history(p_token text, p jsonb)
  RETURNS jsonb
@@ -178,8 +109,8 @@ begin
   )payment
   where m.reference_type is distinct from 'OPERATION' and m.reversal_of is null and (m.occurred_at at time zone 'America/Argentina/Buenos_Aires')::date between start_day and end_day
  ), enriched as(
- select rows.*,case when rows.cash<>0 and rows.transfer<>0 then true when rows.id like 'cash:%' then coalesce((public.win_receipt_context(substr(rows.id,6)::uuid)->>'mixed')::boolean,false) else false end mixed_payment,coalesce(nullif(op.category,''),nullif(own_refund.category,''),case when origin.kind='CLASE' or rows.type in('CLASE','RENDICION') then 'Academia' when origin.id is not null or rows.type in('RESERVA','ABONO') then 'Canchas' when rows.type='TIENDA' then 'Shop' when rows.type='GASTO' then 'Gastos' when rows.type='RETIRO' then 'Retiros' when rows.type='ACTIVITY_EVENT' then 'Agenda' else 'Otros ingresos' end) category_label,
- origin.id calendar_origin,origin.business_date calendar_date,coalesce(nullif(origin.customer_name,''),nullif(origin.holder,''),case when rows.id like 'cash:%' then public.win_receipt_context(substr(rows.id,6)::uuid)->>'client' end,'') customer_name,
+ select rows.*,case when rows.cash<>0 and rows.transfer<>0 then true when rows.id like 'cash:%' then coalesce((public.win_reception_history_context(substr(rows.id,6)::uuid)->>'mixed')::boolean,false) else false end mixed_payment,coalesce(nullif(op.category,''),nullif(own_refund.category,''),case when origin.kind='CLASE' or rows.type in('CLASE','RENDICION') then 'Academia' when origin.id is not null or rows.type in('RESERVA','ABONO') then 'Canchas' when rows.type='TIENDA' then 'Shop' when rows.type='GASTO' then 'Gastos' when rows.type='RETIRO' then 'Retiros' when rows.type='ACTIVITY_EVENT' then 'Agenda' else 'Otros ingresos' end) category_label,
+ origin.id calendar_origin,origin.business_date calendar_date,coalesce(nullif(origin.customer_name,''),nullif(origin.holder,''),case when rows.id like 'cash:%' then public.win_reception_history_context(substr(rows.id,6)::uuid)->>'client' end,'') customer_name,
  coalesce(rows.activity_date,origin.business_date) activity_day,coalesce(rows.start_time,origin.start_time) activity_start,
  case when rows.type='SALE' and origin.id is not null then case when origin.source_abono_id is not null then 'Cobro de abono' else 'Cobro de reserva' end
  when rows.type='REFUND' and origin.id is not null then case when origin.source_abono_id is not null then 'Devolución de abono' else 'Devolución de reserva' end
