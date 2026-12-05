@@ -73,4 +73,28 @@ Local: 22 pruebas de modelo/endpoint/adaptador y 11 pruebas de persistencia en P
 
 Los recorridos de navegador usan una base PostgreSQL WASM desechable por sesión, la migración real, el handler nuevo y el adaptador persistente. Prueban persistencia tras recargar, invalidación con borrador conservado, recuperación de respuesta perdida, denegación en servidor y los ocho recorridos de presentación de la primera etapa. El middleware de prueba se activa sólo con `vite.daily-control-test.config.js`, no se importa en el build productivo y no conoce credenciales productivas.
 
-Resultados de CI, commit verificado y artefactos: se completarán tras terminar la ejecución de la rama. No dar por aprobados los recorridos hasta consultar sus resultados.
+**CI final aprobado:** [ejecución 47585023182](https://github.com/peterlema/WIN-PADEL-CRM/actions/runs/47585023182), sobre el commit de código [`42d01d1`](https://github.com/peterlema/WIN-PADEL-CRM/commit/42d01d13ad32bbc48de0eeac030c7e11dfc87f20). Los tres trabajos finalizaron en `success`.
+
+| Validación | Resultado |
+| --- | --- |
+| Modelo y carga | 15 aprobadas |
+| Endpoint y adaptador | 7 aprobadas |
+| Contratos existentes | Aprobado en base aislada |
+| Persistencia en PostgreSQL WASM | 11 aprobadas |
+| PostgreSQL 17 con conexiones independientes | 12 aprobadas, incluida concurrencia |
+| Deno del endpoint nuevo | Aprobado |
+| Build normal y build de prueba | Aprobados |
+| Chrome, viewport 1280×800 | 13 recorridos aprobados |
+| WebKit, viewport 1280×800 | 13 recorridos aprobados |
+
+Las capturas y el informe HTML están en los artefactos de esa ejecución:
+
+- [Chrome, capturas e informe](https://github.com/peterlema/WIN-PADEL-CRM/actions/runs/47585023182/artifacts/15960270325).
+- [WebKit, capturas e informe](https://github.com/peterlema/WIN-PADEL-CRM/actions/runs/47585023182/artifacts/15959724279).
+- [Migración exacta validada](https://github.com/peterlema/WIN-PADEL-CRM/actions/runs/47585023182/artifacts/15958959814).
+
+La primera corrida detectó fallos de etiquetas accesibles al mostrar errores y resolución de dependencias Deno; se corrigieron y se repitieron los trabajos. La corrida final incluye la protección explícita que impide llamadas productivas desde demo. Las correcciones no tocaron el componente Modal compartido.
+
+Verificación productiva posterior de sólo lectura: no existen `win_daily_control_reviews`, `win_daily_control_events` ni `win_daily_control_api` en Supabase; no está desplegada `win-daily-control`, y `win-api` sigue en v41. La evidencia de CI es de pruebas desechables, no de una migración productiva.
+
+Los cambios posteriores al commit de código verificado son exclusivamente este cierre documental. La integración con Administración y cualquier migración/despliegue quedan para coordinación posterior con Dirección.
