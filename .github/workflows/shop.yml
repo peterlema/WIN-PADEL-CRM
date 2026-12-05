@@ -1,5 +1,7 @@
 name: Verificar Shop y Caja Recepción
 on:
+  pull_request:
+    paths: ['src/**','supabase/**','scripts/shop*','scripts/browser/shop.spec.js','playwright.shop.config.js','.github/workflows/shop.yml']
   push:
     branches: [feature/shop-reception, main]
     paths: ['src/**','supabase/**','scripts/shop*','scripts/browser/shop.spec.js','playwright.shop.config.js','.github/workflows/shop.yml']

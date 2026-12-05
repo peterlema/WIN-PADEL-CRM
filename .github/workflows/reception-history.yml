@@ -1,0 +1,72 @@
+name: Verificar comprobantes y lectura de movimientos
+on:
+  push:
+    branches: [fix/reception-history-receipts, main]
+    paths: ['src/**','supabase/**','scripts/**','playwright.reception-history.config.js','.github/workflows/reception-history.yml']
+  pull_request:
+    paths: ['src/**','supabase/**','scripts/**','playwright.reception-history.config.js','.github/workflows/reception-history.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reception-history-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-receipts
+          POSTGRES_DB: receipt_history_test
+        ports: ['55442:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false pg@8.16.3
+      - run: node scripts/receipt-notice-history.test.mjs
+        env:
+          RECEPTION_HISTORY_DATABASE_URL: postgres://postgres:isolated-receipts@localhost:55442/receipt_history_test
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            project: Chrome
+            browser: chrome
+          - os: macos-15
+            project: Safari-WebKit
+            browser: webkit
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/receipt-notice-history.test.mjs
+      - run: node scripts/receipt-notices.test.mjs
+      - run: node scripts/receipt-sharing.test.mjs
+      - run: npm run test:reception-stabilization
+      - run: npm run test:demo
+      - run: npm run build
+      - run: cmp supabase/operations/receipt-notice-history.sql supabase/migrations/*_win_receipt_notice_history.sql
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - name: Usar espejo de Ubuntu disponible
+        if: runner.os == 'Linux'
+        run: printf '%s\n' 'http://azure.archive.ubuntu.com/ubuntu' | sudo tee /etc/apt/apt-mirrors.txt
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npx playwright test --config=playwright.reception-history.config.js --project=${{ matrix.project }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reception-history-${{ matrix.project }}
+          path: test-results/

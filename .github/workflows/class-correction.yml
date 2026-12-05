@@ -1,5 +1,7 @@
 name: Corrección directa de clases anteriores
 on:
+  pull_request:
+    paths: ['src/**', 'supabase/**', 'scripts/**', 'playwright.class-correction.config.js', '.github/workflows/class-correction.yml']
   push:
     branches: [fix/reception-past-classes]
 permissions:
