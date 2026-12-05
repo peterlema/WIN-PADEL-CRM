@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, fix/manual-operation]
   pull_request:
-    paths: ['src/**', 'supabase/**', 'scripts/**']
+    paths: ['src/**', 'supabase/**', 'scripts/**', '.github/workflows/manual-recovery.yml']
 permissions:
   contents: read
 jobs:
@@ -17,15 +17,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Generar migración con CLI
+      - name: Verificar integridad de la migración histórica
         run: |
-          if ! ls supabase/migrations/*_win_manual_mode.sql >/dev/null 2>&1; then
-            npx --yes supabase@2.65.5 migration new win_manual_mode
-            target=$(ls supabase/migrations/*_win_manual_mode.sql)
-            cp supabase/operations/manual-mode.sql "$target"
-            echo "GENERATED_MIGRATION=$target"
-          fi
-          cmp supabase/operations/manual-mode.sql supabase/migrations/*_win_manual_mode.sql
+          # La operación de la demo incorpora la clasificación posterior de Bar.
+          sha256sum --check --strict <<'CHECKSUM'
+          395df6bbf3a8e5dc37f6b36c215fbfa6a1a1706f2654c066156327a698784133  supabase/migrations/20261126205645_win_manual_mode.sql
+          CHECKSUM
       - run: node supabase/tests/manual-recovery.test.mjs
       - run: npm run test:calendar-move
       - run: npm run build
