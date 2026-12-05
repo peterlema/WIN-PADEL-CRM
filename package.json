@@ -1,7 +1,7 @@
 {
   "name": "win-padel-crm",
   "private": true,
-  "version": "0.26.8",
+  "version": "0.26.10-adm02.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -31,7 +31,11 @@
     "test:settlement": "node scripts/settlement-workbench.test.mjs",
     "test:shop": "node supabase/tests/shop.test.mjs && node scripts/shop-transactions.test.mjs",
     "test:bar-products-finance": "node supabase/tests/bar-products-finance.test.mjs && node scripts/bar-transactions.test.mjs",
-    "test:abono-conflicts": "node --experimental-strip-types scripts/abono-conflicts.test.mjs"
+    "test:abono-conflicts": "node --experimental-strip-types scripts/abono-conflicts.test.mjs",
+    "test:daily-control": "node --test scripts/daily-control.test.mjs",
+    "test:daily-control-contracts": "node scripts/daily-control-contracts.test.mjs",
+    "test:daily-control-ui": "node node_modules/@playwright/test/cli.js test -c playwright.daily-control.config.js",
+    "test:daily-control-persistence": "node scripts/daily-control-persistence.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
