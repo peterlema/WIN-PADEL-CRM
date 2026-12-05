@@ -8,7 +8,7 @@ import {canMoveBooking,destinationAt,validateMove,sameSlot,movePayload,visibleMo
 import ReservationConflict,{reservationConflictFromActivity} from './ReservationConflict.jsx'
 import './calendar-move.css'
 
-export function useGridMove({rows,settings,now,disabled,onMove,onReject}){
+export function useGridMove({rows,settings,now,disabled,onMove,onReject,pxPerMinute}){
  const [drag,setDrag]=useState(null),active=useRef(null),press=useRef(null),suppressUntil=useRef(0),suppressRow=useRef(null),pointer=useRef(null)
  function clear(){
   const p=press.current;active.current=null;press.current=null;pointer.current=null;setDrag(null)
@@ -17,7 +17,7 @@ export function useGridMove({rows,settings,now,disabled,onMove,onReject}){
  function locate(x,y){
   const column=document.elementFromPoint(x,y)?.closest('[data-move-court]')
   if(!column)return null
-  const target=destinationAt(column.dataset.moveDate,column.dataset.moveCourt,y,column.getBoundingClientRect().top,active.current.offset,Number(settings.GRID_OPEN_MIN))
+  const target=destinationAt(column.dataset.moveDate,column.dataset.moveCourt,y,column.getBoundingClientRect().top,active.current.offset,Number(settings.GRID_OPEN_MIN),pxPerMinute)
   return {target,error:validateMove(active.current.row,target,rows,settings,now)}
  }
  function preview(x,y){
@@ -33,7 +33,11 @@ export function useGridMove({rows,settings,now,disabled,onMove,onReject}){
   function scroll(){
    const point=pointer.current,host=press.current?.node.closest('.m05-day-scroll,.m05-week-scroll')
    if(point&&host&&active.current){
-    const r=host.getBoundingClientRect(),top=Math.max(0,r.top)+48,bottom=Math.min(window.innerHeight,r.bottom),left=Math.max(0,r.left)+70,right=Math.min(window.innerWidth,r.right)
+    const r=host.getBoundingClientRect()
+    const header=host.querySelector('.m05-day-head,.m05-week-court-head')
+    const timeline=host.querySelector('.m05-time-column')
+    const top=Math.max(0,r.top,header.getBoundingClientRect().bottom),bottom=Math.min(window.innerHeight,r.bottom)
+    const left=Math.max(0,r.left,timeline.getBoundingClientRect().right),right=Math.min(window.innerWidth,r.right)
     const dy=point.y<top+28?-12:point.y>bottom-28?12:0,dx=point.x<left+28?-12:point.x>right-28?12:0
     if(dx||dy){const x=host.scrollLeft,y=host.scrollTop;host.scrollBy(dx,dy);if(x!==host.scrollLeft||y!==host.scrollTop)preview(point.x,point.y)}
    }
@@ -76,10 +80,10 @@ export function MoveGhost({drag}){
  return <div className="m05-move-ghost" style={{left:Math.min(drag.x+14,window.innerWidth-220),top:Math.min(drag.y+14,window.innerHeight-100)}} aria-hidden="true"><strong>{drag.row.name}</strong><span>{drag.row.duration} min · {drag.target?drag.target.court+' '+drag.target.start:'Elegí un destino'}</span></div>
 }
 
-export function MovePreview({drag,date,court,first}){
+export function MovePreview({drag,date,court,first,pxPerMinute}){
  if(!drag?.target||drag.target.date!==date||drag.target.court!==court)return null
  const {row,target,error}=drag
- return <div className={'m05-move-preview'+(error?' invalid':'')} style={{top:(target.minute-first)*1.5,height:Number(row.duration)*1.5}} role="img" aria-label={court+' '+target.start+' · '+(error||'Disponible')}>
+ return <div className={'m05-move-preview'+(error?' invalid':'')} style={{top:(target.minute-first)*pxPerMinute,height:Number(row.duration)*pxPerMinute}} role="img" aria-label={court+' '+target.start+' · '+(error||'Disponible')}>
   <strong>{target.court} · {target.start}–{label(minutes(target.start)+Number(row.duration))}</strong><span>{error||'Disponible · soltar para mover'}</span>
  </div>
 }

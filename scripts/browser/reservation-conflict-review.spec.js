@@ -41,7 +41,7 @@ test('Recepción revisa una reserva superpuesta y conserva o descarta su borrado
   form.requestSubmit()
  })
  await expect(editor).toHaveCount(0)
- await expect(page.getByRole('button',{name:/Reserva de envío único.*08:00 C3/})).toHaveCount(1)
+ await expect(page.getByRole('button',{name:/Reserva de envío único.*08:00–09:30 · C3/})).toHaveCount(1)
  const count=await page.evaluate(async date=>{
   const {callApi}=await import('/src/api.js')
   const {rows}=await callApi('calendar.range',{start:date,end:date})
