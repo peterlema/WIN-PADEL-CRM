@@ -1,0 +1,38 @@
+name: Eventos semanales
+on:
+  push:
+    branches: [feat/events-weekly]
+  pull_request:
+    paths:
+      - 'supabase/operations/events.sql'
+      - 'supabase/functions/win-api/events.ts'
+      - 'src/components/EventsDesk.jsx'
+      - 'src/components/events.css'
+      - 'scripts/events.test.mjs'
+      - 'scripts/browser/events.spec.js'
+      - 'playwright.events.config.js'
+      - '.github/workflows/events.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/events.test.mjs
+      - run: node scripts/demo-database.test.mjs
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install --with-deps chrome webkit
+      - run: npx playwright test --config=playwright.events.config.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: events-browser-results
+          path: test-results/
