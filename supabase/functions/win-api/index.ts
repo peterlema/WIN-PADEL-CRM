@@ -3,6 +3,7 @@ import {shopFailure} from './shopErrors.ts';
 import {barFailure} from './barErrors.ts';
 import { operationsError } from './operations.ts';
 import { calendarError } from './calendar.ts';
+import { eventsError } from './events.ts';
 import { createClient } from "npm:@supabase/supabase-js@2.119.2";
 
 const allowedOrigins = new Set([
@@ -63,6 +64,11 @@ Deno.serve(async req=>{
         const code=Object.keys(messages).find(k=>error.message.includes(k));
         return reply({error:code?messages[code]:"No se pudo guardar. Actualizá la lista antes de reintentar.",code:code||"USER_ERROR"},code==="NOT_AUTHORIZED"?403:code==="SESSION_INVALID"?401:409,origin);
       }
+      return reply(result,200,origin);
+    }
+    if(action.startsWith("events.")) {
+      const {data:result,error}=await db.rpc("win_events_api",{p_token:token,p_action:action.slice(7),p:data});
+      if(error){const failure=eventsError(error);return reply({error:failure.message,code:failure.code},failure.status,origin);}
       return reply(result,200,origin);
     }
     if(action==="calendar.move") {

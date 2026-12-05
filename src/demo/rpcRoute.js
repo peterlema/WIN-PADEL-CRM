@@ -1,5 +1,6 @@
 // Same parameter mapping as win-api; only the execution destination is in-memory.
 export function rpcFor(action,data,token){
+ if(action.startsWith('events.'))return {name:'win_events_api',params:{p_token:token,p_action:action.slice(7),p:data}}
  if(action==='courts.schedule.list')return {name:'win_courts_schedule_list',params:{p_token:token}}
  if(action==='courts.receivers')return {name:'win_courts_receivers',params:{p_token:token}}
  if(action==='courts.schedule.set')return {name:'win_courts_schedule_set',params:{p_token:token,p_account_id:data.accountId,p_weekday:data.weekday,p_from:data.from,p_to:data.to}}
