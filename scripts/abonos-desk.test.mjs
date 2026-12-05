@@ -88,7 +88,13 @@ const replacement={...order,requestId:uuid(),customerId,date:future,customerName
 const saved=await call('calendar.create',replacement);await call('calendar.create',replacement)
 assert.ok(saved.id)
 detail=await call('calendar.abonoDesk.detail',{abonoId});assert.equal(detail.vacancies[0].free,false)
-await reject(()=>call('calendar.create',{...replacement,date:add(future,7),requestId:uuid()}),'ABONO_CONFLICT')
+const paidDate=add(future,7)
+await assert.rejects(()=>call('calendar.create',{...replacement,date:paidDate,requestId:uuid()}),error=>{
+ assert.match(error.message,/\bCOURT_TAKEN\b/)
+ const {source,kind,date,court,start,end}=JSON.parse(error.detail)
+ assert.deepEqual({source,kind,date,court,start,end},{source:'BOOKING',kind:'ABONO',date:paidDate,court:'C2',start:'20:00',end:'21:30'})
+ return true
+})
 assert.equal((await counts()).series,before.series)
 assert.equal((await counts()).customers,before.customers)
 assert.equal((await counts()).cash,withPayment.cash)
