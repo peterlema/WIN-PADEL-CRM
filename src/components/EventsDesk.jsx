@@ -5,6 +5,7 @@ import {parseMoneyInput,moneyInputValue} from '../money.js'
 import MoneyInput from './MoneyInput.jsx'
 import {ClientPicker} from './CalendarClients.jsx'
 import Modal from './Modal.jsx'
+import useActionLock from './useActionLock.js'
 import './events.css'
 
 const api=(action,p={})=>callApi('events.'+action,p)
@@ -36,15 +37,27 @@ function EventFields({value:f,onChange,coaches}){
 export default function EventsDesk({initial,onClose,onChanged,coaches=[],canWrite=true,canCollect=false,shift}){
  const [period,setPeriod]=useState({start:today(),end:addDays(today(),28)}),[list,setList]=useState({series:[],editions:[]}),[edition,setEdition]=useState(null),[form,setForm]=useState(initial?.create?{...fresh(),date:initial.date||today(),...(initial.court?{courts:[initial.court]}:{}),...(initial.start?{start:initial.start}:{})}:null),[scope,setScope]=useState('create')
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[search,setSearch]=useState(''),[registration,setRegistration]=useState(null),[payment,setPayment]=useState(null),[pending,setPending]=useState(null),[refresh,setRefresh]=useState(0)
+ const actionLock=useActionLock()
  useEffect(()=>{let active=true;setLoading(true);api('list',period).then(r=>active&&setList(r)).catch(e=>active&&setError(e.message)).finally(()=>active&&setLoading(false));return()=>{active=false}},[period.start,period.end,refresh])
  useEffect(()=>{if(initial?.seriesId)open(initial)},[])
  const locked=busy||Boolean(pending)
  const base=edition?{seriesId:edition.series_id,sourceDate:edition.source_date,revision:edition.revision}:{}
- async function execute(action,p,done){
-  if(busy)return;setBusy(true);setError('');
-  try{const r=await api(action,p);setPending(null);done?.(r);setRefresh(x=>x+1);onChanged()}
-  catch(e){setError(e.message);if(e.network)setPending({action,p,done})}
-  finally{setBusy(false)}
+ async function execute(action,p,done,recovery){
+  if(busy||(pending&&!recovery)||!actionLock.acquire())return
+  setBusy(true);setError('')
+  try{
+   let result
+   if(recovery==='lookup'){
+    const status=await api('request',{requestId:p.requestId})
+    if(!status.found){setError('La solicitud todavía no tiene confirmación. Podés volver a consultarla o reintentar con el mismo identificador.');return}
+    result=status.result
+   }else result=await api(action,p)
+   setPending(null);done?.(result);setRefresh(x=>x+1);onChanged()
+  }catch(e){
+   setError(e.message)
+   if(e.network)setPending({action,p,done})
+   else if(recovery!=='lookup')setPending(null)
+  }finally{actionLock.release();setBusy(false)}
  }
  function write(action,p,done){return execute(action,{...p,requestId:uuid()},done)}
  function open(x){setForm(null);setRegistration(null);setPayment(null);write('open',{seriesId:x.seriesId||x.series_id,sourceDate:x.sourceDate||x.source_date},setEdition)}
@@ -52,10 +65,10 @@ export default function EventsDesk({initial,onClose,onChanged,coaches=[],canWrit
   const s=list.series.find(s=>s.id===edition.series_id);write('series.update',{seriesId:s.id,revision:s.revision,effectiveDate:form.date,data:payload(form)},()=>{setForm(null);setEdition(null)})
  }else write('edition.update',{...base,date:form.date,data:payload(form)},r=>{setEdition(r);setForm(null)})}
  function seriesAction(action,s){write(action,{seriesId:s.id,revision:s.revision,effectiveDate:s.starts_on>today()?s.starts_on:addDays(today(),(new Date(s.starts_on+'T12:00:00Z').getUTCDay()-new Date(today()+'T12:00:00Z').getUTCDay()+7)%7)},()=>setEdition(null))}
- return <Modal titulo="Eventos y Torneos" onCerrar={()=>!locked&&onClose()}>
+ return <Modal titulo="Eventos y Torneos" onCerrar={()=>!locked&&onClose()} busy={busy} closeDisabled={Boolean(pending)}>
   <div className="events-desk">
   {error&&<p className="error" role="alert">{error}</p>}
-  {pending&&<p role="alert">No se pudo confirmar el resultado. <button disabled={busy} onClick={()=>execute(pending.action,pending.p,pending.done)}>Reintentar la misma solicitud</button></p>}
+  {pending&&<div role="alert">No se pudo confirmar el resultado. <button disabled={busy} onClick={()=>execute(pending.action,pending.p,pending.done,'lookup')}>Consultar resultado</button> <button disabled={busy} onClick={()=>execute(pending.action,pending.p,pending.done,'retry')}>Reintentar la misma solicitud</button></div>}
   <fieldset disabled={locked} className="events-content">
   {!form&&!edition&&<>
    <div className="m05-toolbar"><label>Desde<input type="date" value={period.start} onChange={e=>setPeriod({...period,start:e.target.value})}/></label><label>Hasta<input type="date" value={period.end} onChange={e=>setPeriod({...period,end:e.target.value})}/></label><label>Buscar<input value={search} onChange={e=>setSearch(e.target.value)}/></label>{canWrite&&<button onClick={()=>{setScope('create');setForm(fresh())}}>Crear evento</button>}</div>
@@ -69,8 +82,8 @@ export default function EventsDesk({initial,onClose,onChanged,coaches=[],canWrit
    <p>{edition.data.start} · {edition.data.duration} minutos · {edition.data.courts.join(', ')} · {states[edition.state]} · Responsable: {edition.data.organizer}</p>
    <div className="events-totals">{[['Generado',edition.gross],['Cobrado',edition.paid],['Pendiente',edition.pending],['Saldo a devolver',edition.credit],['Costos acordados',edition.costs],['Neto generado WIN',edition.net]].map(([k,v])=><span key={k}>{k}<strong>{money(v)}</strong></span>)}</div>
    <details><summary>Acuerdos de esta edición</summary><p>Profesores: {money(edition.data.teacherPay)} · Organizador: {money(edition.data.organizerPay)} · Otros: {money(edition.data.otherCosts)}.</p><p>{edition.data.note}</p></details>
-   {canWrite&&['SCHEDULED','RESCHEDULED'].includes(edition.state)&&<div className="m05-toolbar"><button className="secundario" onClick={()=>{setScope('one');setForm(editable(edition))}}>Editar esta edición</button><button className="secundario" onClick={()=>{setScope('future');setForm(editable(edition))}}>Cambiar próximas ediciones</button><button className="secundario" onClick={()=>write('edition.cancel',base,setEdition)}>Cancelar esta edición</button><button className="secundario" onClick={()=>write('complete',base,setEdition)}>Confirmar realizada</button><button onClick={()=>setRegistration({customerName:'',phone:'',state:'REGISTERED',amount:moneyInputValue(edition.data.price),note:''})}>Inscribir participante</button></div>}
-   <div className="events-table"><table><thead><tr>{['Participante','Estado','Inscripción','Cobrado','Pendiente',''].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{edition.registrations.map(r=><tr key={r.id}><td>{r.name}</td><td>{({REGISTERED:'Inscripto',CONFIRMED:'Confirmado',ABSENT:'Ausente',CANCELLED:'Cancelado'})[r.state]}</td><td>{money(r.amount)}</td><td>{money(r.paid)}</td><td>{money(Math.max(0,(r.state==='CANCELLED'||edition.state==='CANCELLED'?0:r.amount)-r.paid))}</td><td>{canWrite&&!['DONE','CANCELLED'].includes(edition.state)&&<button className="secundario" onClick={()=>setRegistration({...r,customerId:r.customer_id,customerName:r.name,amount:moneyInputValue(r.amount)})}>Editar</button>}{canCollect&&<><button className="secundario" disabled={r.state==='CANCELLED'||edition.state==='CANCELLED'||Number(r.paid)>=Number(r.amount)} onClick={()=>setPayment({registrationId:r.id,refund:false,cash:'',transfer:'',note:''})}>Cobrar</button><button className="secundario" disabled={Number(r.paid)<=0} onClick={()=>setPayment({registrationId:r.id,refund:true,cash:'',transfer:'',note:''})}>Devolver</button></>}</td></tr>)}</tbody></table></div>
+   {canWrite&&['SCHEDULED','RESCHEDULED'].includes(edition.state)&&<div className="m05-toolbar"><button className="secundario" onClick={()=>{setRegistration(null);setPayment(null);setScope('one');setForm(editable(edition))}}>Editar esta edición</button><button className="secundario" onClick={()=>{setRegistration(null);setPayment(null);setScope('future');setForm(editable(edition))}}>Cambiar próximas ediciones</button><button className="secundario" onClick={()=>write('edition.cancel',base,setEdition)}>Cancelar esta edición</button><button className="secundario" onClick={()=>write('complete',base,setEdition)}>Confirmar realizada</button><button onClick={()=>{setPayment(null);setRegistration({customerName:'',phone:'',state:'REGISTERED',amount:moneyInputValue(edition.data.price),note:''})}}>Inscribir participante</button></div>}
+   <div className="events-table"><table><thead><tr>{['Participante','Estado','Inscripción','Cobrado','Pendiente',''].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{edition.registrations.map(r=><tr key={r.id}><td>{r.name}</td><td>{({REGISTERED:'Inscripto',CONFIRMED:'Confirmado',ABSENT:'Ausente',CANCELLED:'Cancelado'})[r.state]}</td><td>{money(r.amount)}</td><td>{money(r.paid)}</td><td>{money(Math.max(0,(r.state==='CANCELLED'||edition.state==='CANCELLED'?0:r.amount)-r.paid))}</td><td>{canWrite&&!['DONE','CANCELLED'].includes(edition.state)&&<button className="secundario" onClick={()=>{setPayment(null);setRegistration({...r,customerId:r.customer_id,customerName:r.name,amount:moneyInputValue(r.amount)})}}>Editar</button>}{canCollect&&<><button className="secundario" disabled={r.state==='CANCELLED'||edition.state==='CANCELLED'||Number(r.paid)>=Number(r.amount)} onClick={()=>{setRegistration(null);setPayment({registrationId:r.id,refund:false,cash:'',transfer:'',note:''})}}>Cobrar</button><button className="secundario" disabled={Number(r.paid)<=0} onClick={()=>{setRegistration(null);setPayment({registrationId:r.id,refund:true,cash:'',transfer:'',note:''})}}>Devolver</button></>}</td></tr>)}</tbody></table></div>
    {registration&&<form className="m05-detail" onSubmit={e=>{e.preventDefault();write('register',{...registration,...base,amount:parseMoneyInput(registration.amount)},r=>{setEdition(r);setRegistration(null)})}}><ClientPicker required value={registration} onChange={setRegistration}/><label>Estado<select value={registration.state} onChange={e=>setRegistration({...registration,state:e.target.value})}>{[['REGISTERED','Inscripto'],['CONFIRMED','Confirmado'],['ABSENT','Ausente'],['CANCELLED','Cancelado']].map(([v,t])=><option value={v} key={v}>{t}</option>)}</select></label><label>Importe acordado ($)<MoneyInput required value={registration.amount} onChange={e=>setRegistration({...registration,amount:e.target.value})}/></label><label>Observaciones<input maxLength={400} value={registration.note} onChange={e=>setRegistration({...registration,note:e.target.value})}/></label><button>Guardar y cerrar</button><button type="button" className="secundario" onClick={()=>setRegistration(null)}>Descartar</button></form>}
    {payment&&<form className="m05-detail" onSubmit={e=>{e.preventDefault();write(payment.refund?'refund':'pay',{...base,...payment,shiftId:shift?.id,cash:parseMoneyInput(payment.cash||'0'),transfer:parseMoneyInput(payment.transfer||'0')},r=>{setEdition(r);setPayment(null)})}}><h4>{payment.refund?'Devolución':'Cobro'} · Caja Recepción</h4><label>Efectivo ($)<MoneyInput value={payment.cash} onChange={e=>setPayment({...payment,cash:e.target.value})}/></label><label>Transferencia ($)<MoneyInput value={payment.transfer} onChange={e=>setPayment({...payment,transfer:e.target.value})}/></label><label>Motivo / referencia<input required={payment.refund} minLength={payment.refund?5:0} maxLength={400} value={payment.note} onChange={e=>setPayment({...payment,note:e.target.value})}/></label><button disabled={!shift?.id}>Guardar y cerrar</button><button type="button" className="secundario" onClick={()=>setPayment(null)}>Descartar</button>{!shift?.id&&<p>Abrí Caja Recepción para registrar dinero real.</p>}</form>}
   </>}

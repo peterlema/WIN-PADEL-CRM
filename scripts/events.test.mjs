@@ -5,9 +5,30 @@ import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist'
 import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto'
 import {initializeDemo} from '../src/demo/schema.js'
 
-const db=new PGlite({extensions:{btree_gist,pgcrypto}})
-await initializeDemo(db,path=>readFile(new URL('../supabase/'+path,import.meta.url),'utf8'))
+const migration=new URL('../supabase/migrations/20261205194918_win_events_integration.sql',import.meta.url)
+const native=process.env.EVENTS_TEST_DATABASE_URL
+let db
+if(native){
+ const url=new URL(native)
+ assert.ok(['localhost','127.0.0.1','[::1]'].includes(url.hostname),'Usá una base PostgreSQL local y descartable')
+ const {Client}=await import('pg'),client=new Client({connectionString:native})
+ await client.connect()
+ db={query:(sql,params)=>client.query(sql,params),exec:sql=>client.query(sql),close:()=>client.end()}
+}else db=new PGlite({extensions:{btree_gist,pgcrypto}})
 const one=async(sql,p=[])=>(await db.query(sql,p)).rows[0]
+await initializeDemo(db,path=>path==='operations/events.sql'?'':readFile(new URL('../supabase/'+path,import.meta.url),'utf8'))
+const finance=()=>one("select count(*)::int n,coalesce(sum(amount_signed),0)::text amount from public.win_admin_ledger")
+const before=await finance()
+await db.exec(await readFile(migration,'utf8'))
+assert.deepEqual(await finance(),before)
+const restore=process.env.EVENTS_TEST_RESTORE_SQL
+if(restore){
+ await db.exec(await readFile(restore,'utf8'))
+ assert.deepEqual(await finance(),before)
+ assert.equal((await one("select count(*)::int n from pg_trigger where tgname='win_events_guard' and not tgisinternal")).n,0)
+ await db.exec(await readFile(migration,'utf8'))
+ console.log('OK restauración del catálogo y reaplicación con cifras intactas')
+}
 const token='b'.repeat(64),admin='a'.repeat(64)
 const api=async(action,p={},who=token)=>(await one('select public.win_events_api($1,$2,$3::jsonb) r',[who,action,JSON.stringify(p)])).r
 const write=(action,p={},who)=>api(action,{requestId:crypto.randomUUID(),...p},who)
@@ -41,6 +62,11 @@ await cal('abono.create',{date,court:'C4',start:'12:00',duration:90,kind:'RESERV
 await reject(()=>write('create',{date:add(date,140),weekly:false,data:{...data,courts:['C4'],start:'12:00',duration:60}}),'EVENT_CONFLICT')
 await cal('class.series.create',{date,kind:'CLASE',court:'C4',start:'14:00',duration:60,teacherId:coach,lesson:{participants:2,classKind:'TRADICIONAL'},participants:[]})
 await reject(()=>write('create',{date:add(date,140),weekly:false,data:{...data,courts:['C4'],start:'14:00',duration:60}}),'EVENT_CONFLICT')
+const effectiveDay=add(date,182)
+const emptySeries=await cal('abono.create',{date:add(effectiveDay,-7),court:'C4',start:'17:00',duration:60,kind:'RESERVA',customerName:'Serie sin vigencia',phone:'1155550114',price:60000})
+assert.equal((await one('update public.win_court_abonos set ends_on=starts_on-1 where id=$1 returning id',[emptySeries.abonoId])).id,emptySeries.abonoId)
+const vacated=await write('create',{date:effectiveDay,weekly:false,data:{...data,courts:['C4'],start:'17:00',duration:60}})
+assert.ok(vacated.id)
 console.log('OK recurrencia virtual indefinida, 3 canchas, sin dinero ni infinitos registros')
 let edition=await write('open',{seriesId:series.id,sourceDate:date})
 const base=()=>({seriesId:series.id,sourceDate:date,revision:edition.revision})
@@ -53,9 +79,18 @@ const pay={...base(),requestId:crypto.randomUUID(),registrationId:edition.regist
 edition=await api('pay',pay)
 assert.equal((await api('pay',pay)).paid,15000)
 assert.equal(edition.pending,49000);assert.equal(edition.net,19000)
+const eventTransfer=(await one("select id from public.win_cash_movements where reference_type='EVENT_REGISTRATION' and payment_method='TRANSFER'")).id
+await reject(()=>cal('payment.adjust',{mode:'REFUND',movementId:eventTransfer,reason:'Devolución desde otro circuito',amount:5000,method:'TRANSFER'}),'PAYMENT_NOT_ACTIVE')
+for(const action of ['voidMovement','correction'])await reject(()=>db.query('select public.win_ops_control($1,$2::jsonb)',[token,JSON.stringify({requestId:crypto.randomUUID(),action,id:eventTransfer,note:'Ajuste fuera de Eventos',amount:5000,method:'TRANSFER'})]),'EDIT_AT_ORIGIN')
+assert.equal((await one("select count(*)::int n from public.win_ops_notices where source_type='RECEIPT' and source_id=$1 and resolved_at is null",[eventTransfer])).n,1)
+const movement=(await one('select public.win_reception_history_context($1) r',[eventTransfer])).r
+assert.equal(movement.client,'Participante Dos');assert.equal(movement.mixed,true)
+await cal('receipt.set',{movementId:eventTransfer,sent:true,revision:0})
+assert.equal((await one("select count(*)::int n from public.win_ops_notices where source_type='RECEIPT' and source_id=$1 and resolved_at is not null",[eventTransfer])).n,1)
 await reject(()=>write('pay',{...base(),registrationId:edition.registrations[0].id,shiftId:shift,cash:50000,transfer:0}),'PAYMENT_EXCEEDS_BALANCE')
 edition=await write('refund',{...base(),registrationId:edition.registrations[0].id,shiftId:shift,cash:2000,transfer:0,note:'Devolución parcial prueba'})
 assert.equal(edition.paid,13000)
+await reject(()=>write('refund',{...base(),registrationId:edition.registrations[0].id,shiftId:shift,cash:14000,transfer:0,note:'No se puede devolver más del neto'}),'EVENT_REFUND_INVALID')
 assert.equal(Number((await one("select sum(amount_signed) n from public.win_admin_ledger where business_unit='EVENTS'")).n),13000)
 assert.equal((await one("select count(*)::int n from public.win_admin_ledger where business_unit='EVENTS' and operation_type='EVENTO'")).n,3)
 console.log('OK inscripciones, cupo, cobros parciales y mixtos, devolución, caja y Administración sin duplicados')
@@ -102,4 +137,9 @@ await reject(()=>db.query('select * from public.win_event_registrations'),'permi
 await db.exec('reset role')
 await db.exec(await readFile(new URL('../supabase/operations/events.sql',import.meta.url),'utf8'))
 console.log('OK reaplicación SQL y permisos privados')
+if(restore){
+ await reject(async()=>db.exec(await readFile(restore,'utf8')),'EVENTS_RESTORE_REQUIRES_RECONCILIATION')
+ await db.exec('rollback')
+ assert.equal((await api('list',{start:date,end:add(date,28)})).series.some(s=>s.id===series.id),true)
+}
 await db.close()

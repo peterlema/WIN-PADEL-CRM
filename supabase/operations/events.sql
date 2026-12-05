@@ -1,5 +1,5 @@
 -- Eventos: una serie, una edición económica, varias ocupaciones. Sin semillas reales.
--- Aplicar después de fixed-classes.sql, calendar-stabilization.sql y reports.sql.
+-- Aplicar sobre la disponibilidad, cobros y respaldos de v0.26.6.
 create table if not exists public.win_event_series (
  id uuid primary key default gen_random_uuid(), starts_on date not null, ends_on date,
  weekly boolean not null default true, state text not null default 'ACTIVE' check(state in('ACTIVE','PAUSED','ENDED')),
@@ -21,8 +21,11 @@ create table if not exists public.win_event_registrations (
  unique(edition_id,customer_id)
 );
 create table if not exists public.win_event_payments (
- id uuid primary key references public.win_cash_movements(id), registration_id uuid not null references public.win_event_registrations(id)
+ id uuid primary key references public.win_cash_movements(id), registration_id uuid not null references public.win_event_registrations(id),
+ payment_group uuid not null
 );
+create index if not exists win_event_payments_registration on public.win_event_payments(registration_id);
+create index if not exists win_event_payments_group on public.win_event_payments(payment_group);
 create table if not exists public.win_event_requests (
  request_id uuid primary key, actor_id uuid not null references win_auth.login_accounts(id),
  action text not null, payload jsonb not null, result jsonb not null
@@ -78,6 +81,23 @@ language sql stable set search_path='' as $$
  where e.date between d1 and d2 and e.state not in('CANCELLED','PAUSED')
 $$;
 
+create or replace function public.win_events_virtual_overlap(sid uuid,even_first date,even_last date,weekday_ integer)
+returns boolean language plpgsql stable set search_path='' as $$
+declare s public.win_event_series; occurrence date; final_date date;
+begin
+ select * into s from public.win_event_series where id=sid and state='ACTIVE';
+ if not found or extract(isodow from s.starts_on)::integer<>weekday_ then return false;end if;
+ occurrence=greatest(even_first,s.starts_on);
+ occurrence=occurrence+(weekday_-extract(isodow from occurrence)::integer+7)%7;
+ final_date=least(coalesce(even_last,'infinity'::date),coalesce(s.ends_on,'infinity'::date));
+ if not s.weekly then final_date=least(final_date,s.starts_on);end if;
+ while occurrence<=final_date loop
+  if not exists(select 1 from public.win_event_editions e where e.series_id=sid and e.source_date=occurrence) then return true;end if;
+  occurrence=occurrence+7;
+ end loop;
+ return false;
+end $$;
+
 create or replace function public.win_events_check(p jsonb,dt date,sid uuid default null,source_ date default null,weekly_ boolean default false,until_ date default null)
 returns void language plpgsql set search_path='' as $$
 declare st time:=(p->>'start')::time; dur int:=(p->>'duration')::int;
@@ -93,12 +113,7 @@ begin
   where b.status='CONFIRMED' and b.court=any(ct) and candidate::date between dt and last_
   and (not weekly_ or extract(isodow from candidate)=extract(isodow from dt))
   and tstzrange(b.starts_at,b.ends_at,'[)')&&tstzrange(public.win_courts_starts_at_(candidate::date,st),public.win_courts_starts_at_(candidate::date,st)+make_interval(mins=>dur),'[)'))
- or exists(select 1 from public.win_court_abonos a where a.court=any(ct) and a.starts_on<=last_ and coalesce(a.ends_on,'infinity'::date)>=dt
-  and a.weekday=extract(isodow from dt) and public.win_abono_minutes_(a.start_time)<tm+dur and tm<public.win_abono_minutes_(a.start_time)+a.duration_min
-  and (weekly_ or not exists(select 1 from public.win_court_abono_skips k where k.abono_id=a.id and k.skip_date=dt)))
- or exists(select 1 from public.win_fixed_classes f where f.starts_on<=last_ and coalesce(f.ends_on,'infinity'::date)>=dt
-  and extract(isodow from f.starts_on)=extract(isodow from dt) and f.template->>'court'=any(ct)
-  and public.win_abono_minutes_((f.template->>'start')::time)<tm+dur and tm<public.win_abono_minutes_((f.template->>'start')::time)+(f.template->>'duration')::int)
+ or exists(select 1 from unnest(ct) court where public.win_calendar_slot_conflict_(court,dt,nullif(last_,'infinity'::date),extract(isodow from dt)::int,st,dur) is not null)
  or exists(select 1 from public.win_ops_resources r where r.active and r.court=any(ct)
   and (r.starts_at at time zone 'America/Argentina/Buenos_Aires')::date between dt and last_
   and (not weekly_ or extract(isodow from r.starts_at at time zone 'America/Argentina/Buenos_Aires')=extract(isodow from dt))
@@ -113,7 +128,8 @@ begin
    if extract(isodow from s.starts_on)<>extract(isodow from dt) then continue;end if;
    if not s.weekly and s.starts_on<dt then continue;end if;
    if array(select jsonb_array_elements_text(s.template->'courts'))&&ct and public.win_abono_minutes_((s.template->>'start')::time)<tm+dur
-    and tm<public.win_abono_minutes_((s.template->>'start')::time)+(s.template->>'duration')::int then raise exception 'EVENT_CONFLICT';end if;
+    and tm<public.win_abono_minutes_((s.template->>'start')::time)+(s.template->>'duration')::int
+    and public.win_events_virtual_overlap(s.id,dt,last_,extract(isodow from dt)::int) then raise exception 'EVENT_CONFLICT';end if;
   end loop;
   if exists(select 1 from public.win_event_editions e where e.state not in('CANCELLED','PAUSED') and (e.series_id is distinct from sid or e.source_date<>e.date or extract(isodow from e.source_date)<>extract(isodow from dt)) and e.date between dt and last_
    and extract(isodow from e.date)=extract(isodow from dt) and array(select jsonb_array_elements_text(e.data->'courts'))&&ct
@@ -144,10 +160,10 @@ begin
  end if;
  if last_<dt then return new;end if;
  if series_ then
-  for e in select starts_on,ends_on,weekly,template data from public.win_event_series where state='ACTIVE' and starts_on<=last_ and coalesce(ends_on,'infinity'::date)>=dt and (weekly or starts_on>=dt) loop
+  for e in select id,starts_on,template data from public.win_event_series where state='ACTIVE' and starts_on<=last_ and coalesce(ends_on,'infinity'::date)>=dt and (weekly or starts_on>=dt) loop
    if ct=any(array(select jsonb_array_elements_text(e.data->'courts'))) and extract(isodow from e.starts_on)=weekday_
     and public.win_abono_minutes_((e.data->>'start')::time)<public.win_abono_minutes_(st)+dur and public.win_abono_minutes_(st)<public.win_abono_minutes_((e.data->>'start')::time)+(e.data->>'duration')::int
-    then raise exception 'EVENT_CONFLICT';end if;
+    and public.win_events_virtual_overlap(e.id,dt,last_,weekday_) then raise exception 'EVENT_CONFLICT';end if;
   end loop;
   -- Las ediciones reprogramadas también bloquean la nueva recurrencia.
   for e in select date,data from public.win_event_editions where state not in('CANCELLED','PAUSED') and date between dt and last_ loop
@@ -284,7 +300,8 @@ begin
      if v>0 then
       insert into public.win_cash_movements(request_id,shift_id,recorded_by,kind,business_unit,payment_method,amount_signed,reference_type,reference_id,note)
        values(gen_random_uuid(),sh.id,a,case when p_action='refund' then 'REFUND' else 'SALE' end,'EVENTS',method_,case when p_action='refund' then -v else v end,'EVENT_REGISTRATION',r.id::text,coalesce(p->>'note','')) returning id into mid;
-      insert into public.win_event_payments values(mid,r.id);
+      insert into public.win_event_payments(id,registration_id,payment_group) values(mid,r.id,req);
+      if p_action='pay' and method_='TRANSFER' then perform public.win_receipt_sync_notice(mid,a);end if;
      end if;
     end loop;
    elsif p_action='complete' then
@@ -324,6 +341,81 @@ $$;
 -- Devengar actividad sin caja no equivale a cobrarla.
 alter table public.win_ops_records drop constraint if exists win_calendar_activity_without_shift;
 alter table public.win_ops_records add constraint win_calendar_activity_without_shift check(shift_id is not null or(type in('RESERVA','ABONO','CLASE','EVENTO') and played and cash=0 and transfer=0 and refund_cash=0));
+
+-- The event registration owns its payment balance. Keep generic cash adjustments
+-- available for historical manual entries, and keep transfer receipt marking shared.
+do $payment_owner$
+declare d text; anchor text:=$old$m.reference_type is distinct from 'SHOP_ORDER'$old$;
+begin
+ select pg_get_functiondef('public.win_payment_state(uuid)'::regprocedure) into d;
+ if position('EVENT_REGISTRATION' in d)>0 then return;end if;
+ if position(anchor in d)=0 then raise exception 'EVENT_PAYMENT_BASE_CHANGED';end if;
+ execute replace(d,anchor,anchor||$new$ and m.reference_type is distinct from 'EVENT_REGISTRATION'$new$);
+end $payment_owner$;
+
+do $cash_control$
+declare d text;
+ void_anchor text:=$old$m.reference_type in ('OPERATION','BAR_ORDER','COURT_PAYMENT')$old$;
+ correction_anchor text:=$old$select * into m from public.win_cash_movements where id=(p->>'id')::uuid;
+  if not found then raise exception 'OPERATION_NOT_FOUND';end if;$old$;
+begin
+ select pg_get_functiondef('public.win_ops_control(text,jsonb)'::regprocedure) into d;
+ if position('EVENT_REGISTRATION' in d)>0 then return;end if;
+ if position(void_anchor in d)=0 or position(correction_anchor in d)=0 then raise exception 'EVENT_CASH_BASE_CHANGED';end if;
+ d=replace(d,void_anchor,$new$m.reference_type in ('OPERATION','BAR_ORDER','COURT_PAYMENT','EVENT_REGISTRATION')$new$);
+ execute replace(d,correction_anchor,correction_anchor||$new$
+  if m.reference_type='EVENT_REGISTRATION' then raise exception 'EDIT_AT_ORIGIN';end if;$new$);
+end $cash_control$;
+
+do $$begin
+ if to_regprocedure('public.win_events_history_base_context(uuid)') is null then
+  alter function public.win_reception_history_context(uuid) rename to win_events_history_base_context;
+ end if;
+end $$;
+create or replace function public.win_reception_history_context(mid uuid) returns jsonb language sql stable set search_path='' as $$
+ select coalesce((select jsonb_build_object('client',c.name,'activity',e.data->>'name','date',e.date,
+  'start',e.data->>'start','duration',e.data->'duration','courts',e.data->'courts',
+  'amount',m.amount_signed,'method',m.payment_method,'registeredAt',m.occurred_at,'author',u.display_name,
+  'mixed',exists(select 1 from public.win_event_payments sibling join public.win_cash_movements sm on sm.id=sibling.id
+    where sibling.payment_group=p.payment_group and sm.payment_method<>m.payment_method))
+  from public.win_event_payments p join public.win_cash_movements m on m.id=p.id
+  join public.win_event_registrations r on r.id=p.registration_id join public.win_event_editions e on e.id=r.edition_id
+  join public.win_customers c on c.id=r.customer_id left join win_auth.login_accounts u on u.id=m.recorded_by
+  where p.id=mid),public.win_events_history_base_context(mid))
+$$;
+
+do $history$
+declare d text; anchor text:=$old$case when m.business_unit='SHOP' and m.kind='SALE' then 'TIENDA' else m.kind end$old$;
+begin
+ select pg_get_functiondef('public.win_ops_history(text,jsonb)'::regprocedure) into d;
+ if position('EVENT_REGISTRATION' in d)>0 then return;end if;
+ if position(anchor in d)=0 then raise exception 'EVENT_HISTORY_BASE_CHANGED';end if;
+ d=replace(d,anchor,$new$case when m.reference_type='EVENT_REGISTRATION' then 'EVENTO' when m.business_unit='SHOP' and m.kind='SALE' then 'TIENDA' else m.kind end$new$);
+ d=replace(d,$old$when rows.type='TIENDA' then 'Shop'$old$,$new$when rows.type='TIENDA' then 'Shop' when rows.type='EVENTO' then 'Eventos'$new$);
+ d=replace(d,$old$when own_refund.id is not null then 'Devolución de ingreso'$old$,$new$when own_refund.id is not null then 'Devolución de ingreso'
+  when rows.type='EVENTO' and rows.id like 'cash:%' then case when rows.amount<0 then 'Devolución de evento' else 'Cobro de evento' end$new$);
+ execute d;
+end $history$;
+
+-- Decorate the current read model, preserving its existing Bar and Shop branches.
+do $admin_events$
+declare d text;
+begin
+ select pg_get_viewdef('public.win_admin_ledger'::regclass,true) into d;
+ if position('win_event_payments' in d)>0 then return;end if;
+ if position('LIVE_BAR_NATIVE' in d)=0 or position('win_admin_bar_kind_' in d)=0 then raise exception 'EVENT_ADMIN_BASE_CHANGED';end if;
+ execute format($ddl$create or replace view public.win_admin_ledger with(security_invoker=true) as
+ select l.id,l.shift_id,l.recorded_by,l.occurred_at,l.kind,l.business_unit,l.payment_method,l.amount_signed,l.note,l.business_date,
+  case when e.id is not null then 'EVENTO' else l.operation_type end operation_type,
+  l.author,l.source,l.origin_id,l.teacher_id,coalesce(e.date,l.activity_date) activity_date
+ from (%s) l
+ left join public.win_event_payments p on p.id::text=l.id and l.source='LIVE' and l.business_unit='EVENTS'
+ left join public.win_event_registrations r on r.id=p.registration_id
+ left join public.win_event_editions e on e.id=r.edition_id$ddl$,regexp_replace(d,';[[:space:]]*$',''));
+end $admin_events$;
+
+revoke all on function public.win_reception_history_context(uuid) from public,anon,authenticated;
+grant execute on function public.win_reception_history_context(uuid) to service_role;
 
 do $$declare f record;begin
  for f in select oid::regprocedure signature from pg_proc where pronamespace='public'::regnamespace and (proname like 'win_events_%' or proname='win_calendar_rows') loop

@@ -1,7 +1,9 @@
 name: Clase anterior y repetición semanal
 on:
+  pull_request:
+    paths: ['src/pages/Calendario.jsx', 'scripts/browser/academy-past-class.spec.js', '.github/workflows/academy-past-class.yml']
   push:
-    branches: [fix/academy-past-class-repeat]
+    branches: [fix/academy-past-class-repeat, main]
 permissions:
   contents: read
 jobs:

@@ -1,6 +1,9 @@
 import {test,expect} from '@playwright/test'
 
-test('Cancha Abierta semanal: crear, inscribir, cobrar y cancelar sólo una edición',async({page})=>{
+test('Cancha Abierta semanal: crear, inscribir, cobrar y cancelar sólo una edición',async({page,baseURL})=>{
+ const origin=new URL(baseURL).origin
+ expect(new URL(origin).hostname).toBe('127.0.0.1')
+ await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort())
  await page.goto('/#/demo/calendario')
  await expect(page.getByRole('button',{name:'Crear evento',exact:true}).first()).toBeEnabled({timeout:120000})
  await page.getByLabel('Perfil de prueba',{exact:true}).selectOption('RECEPTION')
@@ -9,7 +12,7 @@ test('Cancha Abierta semanal: crear, inscribir, cobrar y cancelar sólo una edic
  const dialog=page.getByRole('dialog',{name:'Eventos y Torneos'})
  await expect(dialog).toBeVisible()
  await dialog.getByLabel('Nombre',{exact:true}).fill('Cancha Abierta viernes')
- const date=new Date();date.setDate(date.getDate()+7);const day=date.toISOString().slice(0,10)
+ const day=await page.evaluate(async()=>{const {today,addDays}=await import('/src/calendarUtils.js');return addDays(today(),7)})
  await dialog.getByLabel('Fecha',{exact:true}).fill(day)
  await dialog.getByLabel('Organizador responsable').fill('Organizador demo')
  await dialog.getByLabel('C2',{exact:true}).check();await dialog.getByLabel('C3',{exact:true}).check()
@@ -32,8 +35,24 @@ test('Cancha Abierta semanal: crear, inscribir, cobrar y cancelar sólo una edic
  await participant.getByRole('button',{name:'Cobrar',exact:true}).click()
  await dialog.getByLabel('Efectivo ($)').fill('10.000')
  await dialog.getByLabel('Transferencia ($)').fill('5.000')
- await dialog.getByRole('button',{name:'Guardar y cerrar',exact:true}).click()
+ await page.evaluate(async()=>{
+  const {demoDatabase}=await import('/src/demo/database.js'),db=await demoDatabase(),query=db.query.bind(db)
+  window.eventPaymentAttempts=0
+  const held=new Promise(resolve=>{window.releaseDemoPayment=resolve})
+  db.query=async(sql,params,...options)=>{
+   if(sql.includes('win_events_api')&&params?.[1]==='pay'){window.eventPaymentAttempts++;await held}
+   return query(sql,params,...options)
+  }
+ })
+ await dialog.getByRole('button',{name:'Guardar y cerrar',exact:true}).evaluate(button=>{
+  button.form.requestSubmit();button.form.requestSubmit()
+ })
+ await expect.poll(()=>page.evaluate(()=>window.eventPaymentAttempts)).toBe(1)
+ await page.keyboard.press('Escape')
+ await expect(dialog).toBeVisible()
+ await page.evaluate(()=>window.releaseDemoPayment())
  await expect(participant).toContainText('15.000')
+ expect(await page.evaluate(()=>window.eventPaymentAttempts)).toBe(1)
  await dialog.getByRole('button',{name:'Cancelar esta edición',exact:true}).click()
  await expect(dialog.getByText(/Cancelado · Responsable/)).toBeVisible()
  await expect(participant).toContainText('15.000')

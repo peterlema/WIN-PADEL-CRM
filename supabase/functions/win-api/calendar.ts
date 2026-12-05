@@ -1,4 +1,5 @@
 const messages: Record<string,string> = {
+ EVENT_CONFLICT:'Las canchas coinciden con otra reserva, abono, clase o evento. No se guardaron cambios.',
  PRIOR_PAYMENT_DISABLED:'El registro de pagos anteriores a WIN está deshabilitado.',
  PRIOR_PAYMENT_CONFIRMATION_REQUIRED:'Confirmá que el dinero se recibió antes de usar WIN.',
  PRIOR_PAYMENT_DATE_INVALID:'Ingresá la fecha real del pago, anterior al inicio de WIN.',
