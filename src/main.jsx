@@ -113,7 +113,7 @@ function Raiz() {
         : enConfig
         ? (token && ['ADMIN','MANAGER'].includes(rol) ? <Configuracion /> : <main className="centro"><p>No tenés permiso para ingresar a Configuración.</p></main>)
         : enAdmin
-        ? (token && rol === 'ADMIN' ? <Administracion /> : <main className="centro"><p>No tenés permiso para ingresar a Administración.</p></main>)
+        ? (token && rol === 'ADMIN' ? <Administracion user={{role:rol}} /> : <main className="centro"><p>No tenés permiso para ingresar a Administración.</p></main>)
         : enBar
           ? (token && barAccess ? <Bar soloVenta={rol === 'RECEPTION'} /> : <main className="centro"><p>No tenés permiso para ingresar al Bar.</p></main>)
         : enCalendario
