@@ -1,0 +1,85 @@
+name: ADM-02 Control Diario aislado
+on:
+  push:
+    branches: [feat/adm-02-daily-control, main]
+    paths: ['src/features/daily-control/**','supabase/operations/daily-control.sql','supabase/migrations/*_win_daily_control.sql','supabase/functions/win-daily-control/**','scripts/*daily-control*','scripts/fixtures/daily-control*','scripts/preview/daily-control.jsx','scripts/browser/daily-control.spec.js','*daily-control*.js','package*.json','.github/workflows/daily-control.yml']
+  pull_request:
+    paths: ['src/features/daily-control/**','supabase/operations/daily-control.sql','supabase/migrations/*_win_daily_control.sql','supabase/functions/win-daily-control/**','scripts/*daily-control*','scripts/fixtures/daily-control*','scripts/preview/daily-control.jsx','scripts/browser/daily-control.spec.js','*daily-control*.js','.github/workflows/daily-control.yml']
+permissions:
+  contents: read
+concurrency:
+  group: adm02-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable-adm02-tests
+          POSTGRES_DB: adm02_test
+        ports: ['55436:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Preparar migración independiente con CLI oficial
+        run: |
+          npx --yes supabase@2.65.5 migration new --help
+          if ! ls supabase/migrations/*_win_daily_control.sql >/dev/null 2>&1; then
+            npx --yes supabase@2.65.5 migration new win_daily_control
+            cp supabase/operations/daily-control.sql supabase/migrations/*_win_daily_control.sql
+          fi
+          cmp supabase/operations/daily-control.sql supabase/migrations/*_win_daily_control.sql
+          echo "ADM02_MIGRATION=$(basename supabase/migrations/*_win_daily_control.sql)"
+      - run: npm run test:daily-control
+      - run: npm run test:daily-control-contracts
+      - run: npm run test:daily-control-persistence
+      - run: node --test scripts/daily-control-edge.test.mjs
+      - run: npm install --no-save --package-lock=false pg@8.16.3
+      - name: Concurrencia con PostgreSQL real aislado
+        run: npm run test:daily-control-persistence
+        env:
+          ADM02_TEST_DATABASE_URL: postgres://postgres:disposable-adm02-tests@localhost:55436/adm02_test
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check --node-modules-dir=none supabase/functions/win-daily-control/index.ts
+      - run: npm run build
+      - run: npx vite build --config vite.daily-control.config.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adm02-migration-${{ github.sha }}
+          path: supabase/migrations/*_win_daily_control.sql
+  browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [Chrome, WebKit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1 pg@8.16.3
+      - run: npx playwright install --with-deps chrome webkit
+      - run: npm run test:daily-control-ui -- --project=${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adm02-${{ matrix.browser }}-1280x800-${{ github.sha }}
+          path: |
+            playwright-report/adm02
+            test-results/adm02
